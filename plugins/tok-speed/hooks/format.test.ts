@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { modelTag } from './format.ts'
+import { effortLabel, modelTag } from './format.ts'
 
 const cases: [id: string, tag: string][] = [
   ['claude-opus-5-5', 'opus-5.5'],
@@ -24,3 +24,17 @@ for (const [id, tag] of cases) {
     expect(modelTag(id)).toBe(tag)
   })
 }
+
+test('effortLabel keeps a level as named', () => {
+  expect(effortLabel('high')).toBe('high')
+  expect(effortLabel('xhigh')).toBe('xhigh')
+})
+
+test('effortLabel shortens a token budget', () => {
+  expect(effortLabel(32000)).toBe('32K')
+  expect(effortLabel(0)).toBe('0')
+})
+
+test('effortLabel has nothing for a request without effort', () => {
+  expect(effortLabel(undefined)).toBeUndefined()
+})

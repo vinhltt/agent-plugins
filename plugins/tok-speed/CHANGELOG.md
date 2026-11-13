@@ -4,6 +4,16 @@ All notable changes to this plugin will be documented in this file.
 
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), Semver.
 
+## [0.4.0] - 2026-11-13
+
+### Added
+- Model tag: show the effort the request asked for, [<model>(<effort>)] (a level as named, a token budget shortened like 32K, the model alone when the request has none), on the main readout and every subagent row
+- Readout drawn in the band above the prompt on the terminal and the desktop app: the model name in blue, the effort in gray, the rest in the status line's yellow, then one row per running subagent, each row cut at the band's edge instead of wrapped
+
+### Changed
+- The exact figure keeps the request's effort only while the model that answered shortens to the model the request named; otherwise it shows the model alone
+- The status line is now the fallback for hosts that draw no band (claude -p, the SDK): one plain line as before, with the effort tag; the readout moves between band and status line when a surface attaches or detaches
+
 ## [0.3.0] - 2026-10-27
 
 ### Added

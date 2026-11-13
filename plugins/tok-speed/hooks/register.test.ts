@@ -1,10 +1,10 @@
-import type { AgentInfo, On, TurnStepChunk, TurnStepInput, TurnStepResult, TurnUsage } from 'claude-code'
-import { expect, test } from 'claude-code/testing'
+import type { AgentInfo, On, RenderSurface, TurnStepChunk, TurnStepInput, TurnStepResult, TurnUsage } from 'claude-code'
+import { type Engine, expect, test } from 'claude-code/testing'
 
 const usage = { input_tokens: 1000, output_tokens: 300, cache_creation_input_tokens: 0, cache_read_input_tokens: 85000, model: 'claude-opus-5-5' }
 
-const step = (agentId?: string, model = 'claude-opus-5-5'): TurnStepInput =>
-  ({ turnId: 't1', index: 0, model, messageCount: 3, ...(agentId ? { agentId } : {}) })
+const step = (agentId?: string, model = 'claude-opus-5-5', effort?: TurnStepInput['effort']): TurnStepInput =>
+  ({ turnId: 't1', index: 0, model, messageCount: 3, ...(agentId ? { agentId } : {}), ...(effort !== undefined ? { effort } : {}) })
 
 interface EngineOptions {
   // What $.agent.list() answers.
@@ -15,6 +15,8 @@ interface EngineOptions {
   failAt?: (n: number) => number | undefined
   // The stop chunk's usage for the n-th step the engine runs (0-based); null sends a stop without usage.
   usageFor?: (e: TurnStepInput, n: number) => TurnUsage | null
+  // What $.session.surfaces() answers at each ask, now or later; throwing rejects it. None, as in a -p run, by default.
+  surfaces?: () => readonly RenderSurface[] | Promise<readonly RenderSurface[]>
 }
 
 // Stands in for the engine and its clock: time is scripted, so every figure is exact.
@@ -28,6 +30,9 @@ const fakeEngine = (on: On, opts: EngineOptions = {}) => {
   on('agent.list', () => ({ value: opts.list ? opts.list(listCalls++) : (listCalls++, opts.agents ?? []) }) as never)
   on('turn.start', (_$, e) => ({ turnId: e.turnId }))
   on('turn.complete', () => ({ text: '' }))
+  on('session.surfaces', async () => ({ value: opts.surfaces ? await opts.surfaces() : [] }) as never)
+  on('session.attach', (_$, e) => ({ clientId: e.clientId }))
+  on('session.detach', (_$, e) => ({ clientId: e.clientId }))
   on('turn.step', async function* (_$, e): AsyncGenerator<TurnStepChunk, TurnStepResult> {
     const n = steps++
     const u = opts.usageFor ? opts.usageFor(e, n) : usage
@@ -422,4 +427,320 @@ test('a stop chunk that names no model keeps the model the request named', async
   await settle()
 
   expect(statuses.at(-1)).toBe('tok/s: 75.0 [sonnet-5.5] · in: 86K · out: 300 │ scout-auth [haiku-5.5] 75.0')
+})
+
+test('a figure carries the effort its request asked for, live and exact', async ($, on) => {
+  fakeEngine(on)
+  const { statuses } = capture(on)
+
+  await drain($.turn.step(step(undefined, 'claude-opus-5-5', 'high')))
+
+  expect(statuses.some(s => /^tok\/s: ~\d+ \(live\) \[opus-5\.5\(high\)\] · /.test(s ?? ''))).toBe(true)
+  expect(statuses.at(-1)).toBe('tok/s: 75.0 [opus-5.5(high)] · in: 86K · out: 300')
+})
+
+test('an effort given as a token budget is shortened', async ($, on) => {
+  fakeEngine(on)
+  const { statuses } = capture(on)
+
+  await drain($.turn.step(step(undefined, 'claude-opus-5-5', 32000)))
+
+  expect(statuses.at(-1)).toBe('tok/s: 75.0 [opus-5.5(32K)] · in: 86K · out: 300')
+})
+
+test('an exact figure answered by another model than the one named drops the effort', async ($, on) => {
+  fakeEngine(on, { usageFor: () => ({ ...usage, model: 'claude-haiku-5-5' }) })
+  const { statuses } = capture(on)
+
+  await drain($.turn.step(step(undefined, 'claude-sonnet-5-5', 'high')))
+
+  expect(statuses.some(s => /^tok\/s: ~\d+ \(live\) \[sonnet-5\.5\(high\)\] · /.test(s ?? ''))).toBe(true)
+  expect(statuses.at(-1)).toBe('tok/s: 75.0 [haiku-5.5] · in: 86K · out: 300')
+})
+
+test('a stop chunk that names no model keeps the effort the request named', async ($, on) => {
+  fakeEngine(on, { usageFor: () => ({ ...usage, model: '' }) })
+  const { statuses } = capture(on)
+
+  await drain($.turn.step(step(undefined, 'claude-sonnet-5-5', 'high')))
+
+  expect(statuses.at(-1)).toBe('tok/s: 75.0 [sonnet-5.5(high)] · in: 86K · out: 300')
+})
+
+test('a main request that fails mid-stream restores the last figure together with its effort', async ($, on) => {
+  fakeEngine(on, { usageFor: answeredBy, failAt: n => (n === 1 ? 20 : undefined) })
+  const { statuses } = capture(on)
+
+  await drain($.turn.step(step(undefined, 'claude-opus-5-5', 'high')))
+  const before = statuses.length
+  let failed = false
+  try {
+    await drain($.turn.step(step(undefined, 'claude-sonnet-5-5', 'low')))
+  } catch {
+    failed = true
+  }
+
+  expect(failed).toBe(true)
+  expect(statuses.slice(before).some(s => s?.includes('(live) [sonnet-5.5(low)]'))).toBe(true)
+  expect(statuses.at(-1)).toBe('tok/s: 75.0 [opus-5.5(high)] · in: 86K · out: 300')
+})
+
+test('a subagent segment carries its own effort, apart from the main one', async ($, on) => {
+  fakeEngine(on, { agents: [agent('agent-1', 'scout-auth')], usageFor: answeredBy })
+  const { statuses } = capture(on)
+
+  await drain($.turn.step(step(undefined, 'claude-opus-5-5', 'high')))
+  await drain($.turn.step(step('agent-1', 'claude-haiku-5-5', 'low')))
+  await settle()
+
+  expect(statuses.at(-1)).toBe('tok/s: 75.0 [opus-5.5(high)] · in: 86K · out: 300 │ scout-auth [haiku-5.5(low)] 75.0')
+})
+
+test('a subagent effort change shows only with the figure of the request that asked for it', async ($, on) => {
+  fakeEngine(on, { agents: [agent('agent-1', 'scout-auth')] })
+  const { statuses } = capture(on)
+
+  await drain($.turn.step(step('agent-1', 'claude-opus-5-5', 'high')))
+  await settle()
+  const second = $.turn.step(step('agent-1', 'claude-opus-5-5', 'low'))
+  await advance(second, 5)                      // sent, but before its first live sample
+  // A main request redraws the line meanwhile: the subagent still shows its earlier figure and effort.
+  await drain($.turn.step(step()))
+  expect(statuses.at(-1)).toBe('tok/s: 75.0 [opus-5.5] · in: 86K · out: 300 │ scout-auth [opus-5.5(high)] 75.0')
+
+  await advance(second, 15)                     // past the first live sample
+  expect(statuses.at(-1)).toMatch(/ │ scout-auth \[opus-5\.5\(low\)\] ~\d+ \(live\)$/)
+  await drain(second)
+  // One shared clock: the second subagent request also spans the main request's 4s, so 300 tokens over 8s.
+  expect(statuses.at(-1)).toBe('tok/s: 75.0 [opus-5.5] · in: 86K · out: 300 │ scout-auth [opus-5.5(low)] 37.5')
+})
+
+// The band above the prompt, as the terminal raises it.
+const BAND = {
+  plugin: 'tok-speed',
+  surface: 'terminal',
+  component: 'AbovePrompt',
+  props: { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 10, bodyColumns: 80, scroll: { offset: 0, bodyRows: 9 }, view: {} },
+} as const
+
+type Drawing = Awaited<ReturnType<typeof mountBand>>
+const mountBand = ($: Engine, props: Partial<{ hasSurvey: boolean; isCollapsed: boolean }> = {}) =>
+  $.ui.mount({ ...BAND, props: { ...BAND.props, ...props } })
+
+// tok-speed's rows in the band: the Texts it cuts at the edge.
+const bandRows = async (ui: Pick<Drawing, 'findAll'>) =>
+  (await ui.findAll({ type: 'Text' })).filter(t => t.props.wrap === 'truncate-end').map(t => t.text)
+
+test('on a terminal the readout is drawn in the band: the main row, then a row per subagent', async ($, on) => {
+  fakeEngine(on, {
+    surfaces: () => ['terminal'],
+    agents: [agent('agent-a', 'scout-auth'), agent('agent-b', 'review-pr')],
+    usageFor: answeredBy,
+  })
+  capture(on)
+  const ui = await mountBand($)
+
+  await $.turn.start({ text: 'hi', turnId: 't1' })
+  await drain($.turn.step(step(undefined, 'claude-opus-5-5', 'xhigh')))
+  await drain($.turn.step(step('agent-a', 'claude-haiku-5-5', 'low')))
+  await drain($.turn.step(step('agent-b')))
+  await settle()
+
+  expect(await bandRows(ui)).toEqual([
+    'tok-speed: tok/s: 75.0 [opus-5.5(xhigh)] · in: 86K · out: 300',
+    '  scout-auth [haiku-5.5(low)] 75.0',
+    '  review-pr [opus-5.5] 75.0',
+  ])
+  expect((await ui.find({ type: 'Text', text: /^haiku-5\.5$/ }))?.props.color).toBe('ide')
+  expect((await ui.find({ type: 'Text', text: /^\(xhigh\)$/ }))?.props.color).toBe('inactive')
+})
+
+test('the desktop app draws the band too', async ($, on) => {
+  fakeEngine(on, { surfaces: () => ['desktop'] })
+  const { statuses } = capture(on)
+  const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+
+  await $.turn.start({ text: 'hi', turnId: 't1' })
+  await drain($.turn.step(step(undefined, 'claude-opus-5-5', 'high')))
+  await settle()
+
+  expect(statuses).toEqual([undefined])
+  expect(await bandRows(ui)).toEqual(['tok-speed: tok/s: 75.0 [opus-5.5(high)] · in: 86K · out: 300'])
+})
+
+test('a phone alone has no band, so the readout stays on the status line', async ($, on) => {
+  fakeEngine(on, { surfaces: () => ['mobile'] })
+  const { statuses } = capture(on)
+
+  await $.turn.start({ text: 'hi', turnId: 't1' })
+  await drain($.turn.step(step(undefined, 'claude-opus-5-5', 'high')))
+  await settle()
+
+  expect(statuses.at(-1)).toBe('tok/s: 75.0 [opus-5.5(high)] · in: 86K · out: 300')
+  expect(statuses).not.toContain(undefined)
+})
+
+test('once the readout is in the band, the status line is cleared and gets no text after', async ($, on) => {
+  fakeEngine(on, { surfaces: () => ['terminal'] })
+  const { statuses } = capture(on)
+  const ui = await mountBand($)
+
+  await $.turn.start({ text: 'hi', turnId: 't1' })
+  await drain($.turn.step(step()))
+  await drain($.turn.step(step()))
+  await settle()
+
+  expect(statuses).toEqual([undefined])
+  expect((await bandRows(ui)).length).toBe(1)
+})
+
+test('the band follows the live estimate without being mounted again', async ($, on) => {
+  fakeEngine(on, { surfaces: () => ['terminal'] })
+  capture(on)
+  const ui = await mountBand($)
+
+  await $.turn.start({ text: 'hi', turnId: 't1' })
+  const main = $.turn.step(step(undefined, 'claude-opus-5-5', 'high'))
+  await advance(main, 20)                       // past the first live sample
+  await settle()
+  expect(await bandRows(ui)).toEqual([expect.stringMatching(/^tok-speed: tok\/s: ~\d+ \(live\) \[opus-5\.5\(high\)\] · /)])
+
+  await drain(main)
+  await settle()
+  expect(await bandRows(ui)).toEqual(['tok-speed: tok/s: 75.0 [opus-5.5(high)] · in: 86K · out: 300'])
+})
+
+test('a survey has the band to itself', async ($, on) => {
+  fakeEngine(on, { surfaces: () => ['terminal'] })
+  capture(on)
+  await $.turn.start({ text: 'hi', turnId: 't1' })
+  await drain($.turn.step(step()))
+  await settle()
+
+  const ui = await mountBand($, { hasSurvey: true })
+  expect(await bandRows(ui)).toEqual([])
+})
+
+test('a collapsed band still gets the rows, for the engine to show when it opens', async ($, on) => {
+  fakeEngine(on, { surfaces: () => ['terminal'] })
+  capture(on)
+  await $.turn.start({ text: 'hi', turnId: 't1' })
+  await drain($.turn.step(step()))
+  await settle()
+
+  const ui = await mountBand($, { isCollapsed: true })
+  expect((await bandRows(ui)).length).toBe(1)
+})
+
+test('with no figure yet the band is left as the hooks beneath draw it', async ($, on) => {
+  fakeEngine(on, { surfaces: () => ['terminal'] })
+  capture(on)
+  on('ui.render', { component: 'AbovePrompt' }, ($$, e) => h($$.ui.resolve(e).Text, null, 'offer') as never)
+  await $.turn.start({ text: 'hi', turnId: 't1' })
+  await settle()
+
+  const ui = await mountBand($)
+  expect(await ui.drawn()).toMatchObject({ type: 'Text', children: ['offer'] })
+})
+
+test('what a hook beneath drew stays in the band, under the rows', async ($, on) => {
+  fakeEngine(on, { surfaces: () => ['terminal'] })
+  capture(on)
+  on('ui.render', { component: 'AbovePrompt' }, ($$, e) => h($$.ui.resolve(e).Text, null, 'offer') as never)
+  await $.turn.start({ text: 'hi', turnId: 't1' })
+  await drain($.turn.step(step()))
+  await settle()
+
+  const ui = await mountBand($)
+  const drawn = (await ui.drawn()) as { children: unknown[] }
+  expect(await bandRows(ui)).toEqual(['tok-speed: tok/s: 75.0 [opus-5.5] · in: 86K · out: 300'])
+  expect(drawn.children.at(-1)).toMatchObject({ type: 'Text', children: ['offer'] })
+})
+
+test('where the surfaces cannot be read, the readout stays on the status line', async ($, on) => {
+  fakeEngine(on, { surfaces: () => { throw new Error('no roster') } })
+  const { statuses } = capture(on)
+  const ui = await mountBand($)
+
+  await $.turn.start({ text: 'hi', turnId: 't1' })
+  await drain($.turn.step(step()))
+  await settle()
+
+  expect(statuses.at(-1)).toBe('tok/s: 75.0 [opus-5.5] · in: 86K · out: 300')
+  expect(await bandRows(ui)).toEqual([])
+})
+
+test('the desktop app attaching moves the readout to the band, and its leaving moves it back', async ($, on) => {
+  // A terminal's own attachment raises nothing: a client attaches to a session that has none.
+  let surfaces: RenderSurface[] = []
+  fakeEngine(on, { surfaces: () => surfaces })
+  const { statuses } = capture(on)
+  const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+
+  await $.turn.start({ text: 'hi', turnId: 't1' })
+  await drain($.turn.step(step()))
+  await settle()
+  expect(statuses.at(-1)).toBe('tok/s: 75.0 [opus-5.5] · in: 86K · out: 300')
+  expect(await bandRows(ui)).toEqual([])
+
+  surfaces = ['desktop']
+  await $.session.attach({ surface: 'desktop', clientId: 'desktop:default' })
+  await settle()
+  expect(statuses.at(-1)).toBeUndefined()
+  expect(await bandRows(ui)).toEqual(['tok-speed: tok/s: 75.0 [opus-5.5] · in: 86K · out: 300'])
+
+  surfaces = []
+  await $.session.detach({ surface: 'desktop', clientId: 'desktop:default', reason: 'detach' })
+  await settle()
+  expect(statuses.at(-1)).toBe('tok/s: 75.0 [opus-5.5] · in: 86K · out: 300')
+  expect(await bandRows(ui)).toEqual([])
+})
+
+test('an earlier surface answer that lands late does not move the readout', async ($, on) => {
+  const answers: ((list: RenderSurface[]) => void)[] = []
+  fakeEngine(on, { surfaces: () => new Promise(resolve => answers.push(resolve)) })
+  const { statuses } = capture(on)
+  const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+
+  await $.turn.start({ text: 'hi', turnId: 't1' })
+  await drain($.turn.step(step()))
+  answers[0]!([])
+  await $.session.attach({ surface: 'desktop', clientId: 'desktop:default' })
+  await $.session.detach({ surface: 'desktop', clientId: 'desktop:default', reason: 'detach' })
+  // The detach's answer lands first and keeps the status line; the attach's, older, lands after it.
+  answers[2]!([])
+  await settle()
+  answers[1]!(['desktop'])
+  await settle()
+
+  expect(answers.length).toBe(3)
+  expect(statuses).not.toContain(undefined)
+  expect(statuses.at(-1)).toBe('tok/s: 75.0 [opus-5.5] · in: 86K · out: 300')
+  expect(await bandRows(ui)).toEqual([])
+})
+
+test('a figure that comes before any turn start, as after a reload mid-turn, still finds the band', async ($, on) => {
+  fakeEngine(on, { surfaces: () => ['terminal'] })
+  const { statuses } = capture(on)
+  const ui = await mountBand($)
+
+  await drain($.turn.step(step()))
+  await settle()
+
+  expect(statuses.at(-1)).toBeUndefined()
+  expect(await bandRows(ui)).toEqual(['tok-speed: tok/s: 75.0 [opus-5.5] · in: 86K · out: 300'])
+})
+
+test('beside a terminal, a phone gets no readout while the band draws it', async ($, on) => {
+  // Two readouts on the terminal would be worse; the band has no place on a phone.
+  fakeEngine(on, { surfaces: () => ['terminal', 'mobile'] })
+  const { statuses } = capture(on)
+  const ui = await mountBand($)
+
+  await $.turn.start({ text: 'hi', turnId: 't1' })
+  await drain($.turn.step(step()))
+  await settle()
+
+  expect(statuses).toEqual([undefined])
+  expect((await bandRows(ui)).length).toBe(1)
 })

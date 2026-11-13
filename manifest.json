@@ -1,9 +1,9 @@
 {
   "algorithm": "sha256",
-  "generated_at": "2026-10-27T06:36:43.846Z",
+  "generated_at": "2026-11-13T01:47:31.528Z",
   "marketplace": {
-    "version": "1.9.0",
-    "checksum": "84c63342176be293ee7eddb36ffa4d09ce73c6301fe56529be76ed3170c3b3f9"
+    "version": "1.10.0",
+    "checksum": "310945f7fdc48b54fca9d994b769093a994d895afcc7114b80d6eb3dd209e73d"
   },
   "plugins": {
     "backlog-tools": {
@@ -150,8 +150,8 @@
       }
     },
     "tok-speed": {
-      "version": "0.3.0",
-      "checksum": "8f467e2a26febcefabfc156df390a8454672b7d4c35bd3c9e7dcbb6b5255e7fc",
+      "version": "0.4.0",
+      "checksum": "070f46082e0b8f9292f010e91c95a3698533c00af644b74154c260fa9bbf654f",
       "components": {
         "hooks": {
           "hooks": {
@@ -164,7 +164,7 @@
   "components": {},
   "files": {
     ".agent-plugins.json": "4c1fefed64238aa27511d4f51a0a7efccbfa701e24ad87b7a3f153403f1a16da",
-    ".claude-plugin/marketplace.json": "84c63342176be293ee7eddb36ffa4d09ce73c6301fe56529be76ed3170c3b3f9",
+    ".claude-plugin/marketplace.json": "310945f7fdc48b54fca9d994b769093a994d895afcc7114b80d6eb3dd209e73d",
     ".claude/settings.json": "821a3cd5712932c1d917b9f42317be03286f24b68643a0dcd4506e20d3e593b4",
     ".claude/skills/agent-plugins-changelog/CHANGELOG.md": "5251fd296a4b48bdfa287ca45a8abe6468070cb84b73ff16aecb4571ac6bf3fc",
     ".claude/skills/agent-plugins-changelog/SKILL.md": "59e23da97a0cffa39789734e271599671b4e72dfbf122516f3006fff325b016c",
@@ -202,9 +202,9 @@
     ".claude/skills/skill-bump/tests/integration.test.ts": "1818a9685d057837264af672863a0631791e693fc6359922aadb35bc85b549ce",
     ".claude/skills/skill-bump/tests/verify.test.ts": "626ad0d79a628e9f6b2b992db83f185cc420228c417f3223449421ac83c5f59d",
     ".gitignore": "77e4fd8624b2efa68610b374c5fcf5475bf854b0d2ba049f1646ad9108f32e8a",
-    "CHANGELOG.md": "4dc02e2c21f0177d661582f0eb5956e0cdc82de34e9bb5f8210ae25448078103",
+    "CHANGELOG.md": "d1d715853e5afc61801e732df9a34bb329c899f801c7fb82302667982d44d932",
     "LICENSE": "05c3275b3133245fb474c341f5e7c89b25df27124b41d2639773ec0de03c3430",
-    "README.md": "effb27771887cca17ca64860b40f50303ff1890cfef05825a43f54a60cb7820d",
+    "README.md": "0cf0d945f95eefe1f7ba77f24b957f9572ae33ab9c69f3610309042d23a8bf31",
     "plugins/backlog-tools/.claude-plugin/plugin.json": "da4535ee29244d0d5bbaef595d976365b75504cf1d59db0cf3e573a3bb2f9b5f",
     "plugins/backlog-tools/CHANGELOG.md": "72bbee79dd21f64128b268012016da5c6637fe0b9bf465c2e5d4802a43b90bd5",
     "plugins/backlog-tools/skills/md-to-backlog/SKILL.md": "0be60b34b5fe64bfc7ac8058f93b0ad09e4797222c2db8f636c30b9e98c8b098",
@@ -328,18 +328,23 @@
     "plugins/research-toolkit/skills/research/CHANGELOG.md": "de4b3559bad1eed688ff1252d8fbee6309b8b0c7f433c854566242e162bea986",
     "plugins/research-toolkit/skills/research/SKILL.md": "7041efffcefe4fd160ccdc1aafecd1817eaa5ca8b97d280ec1cb5f184f8a9cda",
     "plugins/research-toolkit/skills/research/manifest.json": "b1160105de46d29bd71630c5471d91a23f40d97029879691c6a00af0c783e4ae",
-    "plugins/tok-speed/.claude-plugin/plugin.json": "8f467e2a26febcefabfc156df390a8454672b7d4c35bd3c9e7dcbb6b5255e7fc",
-    "plugins/tok-speed/.codex-plugin/plugin.json": "8f467e2a26febcefabfc156df390a8454672b7d4c35bd3c9e7dcbb6b5255e7fc",
-    "plugins/tok-speed/.cursor-plugin/plugin.json": "8f467e2a26febcefabfc156df390a8454672b7d4c35bd3c9e7dcbb6b5255e7fc",
-    "plugins/tok-speed/CHANGELOG.md": "5f7d3d534b06b57d0873aadad56db6c74e4d0c39bc5d908924dc07ce73894ff2",
-    "plugins/tok-speed/README.md": "52cfc79b680b03d77bd88c265d0a20bbd82a5d9bc8558289dd49133240643741",
-    "plugins/tok-speed/hooks/format.test.ts": "5b82734d872cbd8ce4985f9fbab74c86b7bb281cae3711b6f4149e7b6e25b04a",
-    "plugins/tok-speed/hooks/format.ts": "ad03f143efa2075c4f1aaf926f600ea2b6655e35ce03136f02bacfaaff46f299",
+    "plugins/tok-speed/.claude-plugin/plugin.json": "070f46082e0b8f9292f010e91c95a3698533c00af644b74154c260fa9bbf654f",
+    "plugins/tok-speed/.codex-plugin/plugin.json": "070f46082e0b8f9292f010e91c95a3698533c00af644b74154c260fa9bbf654f",
+    "plugins/tok-speed/.cursor-plugin/plugin.json": "070f46082e0b8f9292f010e91c95a3698533c00af644b74154c260fa9bbf654f",
+    "plugins/tok-speed/CHANGELOG.md": "00f336298e3f16ade78dbcb35f24f506a42c3cb8d347edbdac60c006d3cf59ad",
+    "plugins/tok-speed/README.md": "88d4e9409cded7e97e79adce5920dc2e67ca6ab115ba49f50806a3bd6a62d57e",
+    "plugins/tok-speed/hooks/band.test.tsx": "f654f1df3bd335976e8ffb687d800ab8ca5ad46534367f46cdc9505ea9ace509",
+    "plugins/tok-speed/hooks/band.tsx": "2353e2fb0e9a7effd40589718d226f3261a6c2d8704c2413340c433b7c787822",
+    "plugins/tok-speed/hooks/format.test.ts": "7dc4549933e1f7e1e3f6755903f628e2647066e760b42722604fcaa726db0725",
+    "plugins/tok-speed/hooks/format.ts": "633b82c633862be8022c8b2b9d1e903d3aa561010a3068410b7456f4d361ab60",
     "plugins/tok-speed/hooks/hooks.json": "c835c92d8e1159d20a40ca78ad654da7433942c3694ffeda0b376b0c4dfd52cf",
     "plugins/tok-speed/hooks/meter.test.ts": "84b7dc266ad27ebc045e84ce723abab323bec0949a015806704fe2800a3b35b3",
     "plugins/tok-speed/hooks/meter.ts": "7d70ee93a5a785833a9903ec099a5d685c8e9d3370084b021fe699e95d664d51",
-    "plugins/tok-speed/hooks/register.test.ts": "14be32640fca151a73a41e1e08c7fb1be84b232de82e929408ace9514e7f03c1",
-    "plugins/tok-speed/hooks/register.ts": "5868bb88facafca4c1f0a1f1d160c3812007d416ebbbf3d9c3be64d109e89c31",
+    "plugins/tok-speed/hooks/readout.test.ts": "f61271727909ce0c5038703c8d0041b4ecf96bc41206208691564c5ff0d9ca15",
+    "plugins/tok-speed/hooks/readout.ts": "55dfafaf58157ea20a98fb50f4edbd58be7341b568d8b3ec73f561ec71cde813",
+    "plugins/tok-speed/hooks/register.test.ts": "1b17bd7de1facb620226e383feaa42fb48b44a9053c3d310deca89bcb25b5a94",
+    "plugins/tok-speed/hooks/register.ts": "bfd2c93db5d93cde407dcf94236d7f73c1ff69e3e79e7f3b22d513691c86bf24",
+    "plugins/tok-speed/hooks/state.ts": "4cf04f5b3a26f4f23f7aeee1ca41e721f80c7b1c440f0422b659df98151fbbc7",
     "plugins/tok-speed/tsconfig.json": "4087cf0ba92fde503ed0e7c56f37bcb26ad0c085873f10219d0336c0f19b5a8f",
     "scripts/ts/README.md": "83d35556c008dbaad9adfe661633c84fcb5b1bb1cfa3bce130dce319342c1d93",
     "scripts/ts/sync.config.json": "8ee65f6cba85699953016bc919594e46678e9b2aa1a9de6a460bd11eb96bb15e",

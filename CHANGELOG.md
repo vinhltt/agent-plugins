@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.10.0] - 2026-11-13
+
+### Added
+
+- tok-speed: the readout moves to the band above the prompt on the terminal and the desktop app, with the model name in blue and the effort in gray; each running subagent gets a row of its own under the main one, cut at the band's edge instead of wrapped.
+- tok-speed: the model tag shows the effort the request asked for, `[<model>(<effort>)]` (a level as named, a token budget shortened like `32K`, the model alone when the request has none).
+
+### Changed
+
+- tok-speed v0.4.0: the status line is now the fallback for hosts that draw no band (`claude -p`, the SDK), one plain line as before plus the effort tag; the exact figure keeps the request's effort only while the model that answered is the model the request named. Transcript log lines are unchanged.
+- Marketplace + README: tok-speed description mentions the band above the prompt and the model and effort tag.
+
 ## [1.9.0] - 2026-10-27
 
 ### Added

@@ -1,90 +1,40 @@
 import type { EngineInterface, Register } from 'claude-code'
+import { bandTree } from './band.tsx'
 import { compact, modelTag, secs, stamp } from './format.ts'
 import { meter, type RequestFigure } from './meter.ts'
-
-const LABEL_MAX = 20
-
-// One subagent's figures for its current run, plus what survives between its runs.
-interface AgentRecord {
-  // Survive a new run: who the agent is does not change between its runs.
-  label?: string
-  ignored?: boolean // a teammate, or confirmed not listed by the time its run ended
-  listing?: Promise<Listing> // the $.agent.list() lookup in flight; cleared to retry if not listed yet
-  // Reset at each run's start.
-  reqs: number
-  inTok: number
-  outTok: number
-  reqMs: number
-  tps?: number
-  live?: number
-  // One tag per figure: an aborted request clears `live` but leaves an earlier request's `tps`.
-  tpsModel?: string
-  liveModel?: string
-}
-
-// What one lookup learned: only 'absent' is proof the id is not an agent we show; 'error' says nothing.
-type Listing = 'listed' | 'absent' | 'error'
-
-// Created per register() call: a hot reload starts the session totals over, which is fine for a readout.
-// One object rather than closure variables because the engine only lets `$` reach functions
-// declared at the top of the file, so those functions take the state as an argument.
-interface State {
-  lastMark?: number
-  totalIn: number
-  totalOut: number
-  lastTps?: number
-  lastModel?: string // tags lastTps
-  // The main loop's figure as shown: '75.0' or '~72 (live)'.
-  mainTps?: string
-  mainModel?: string // tags mainTps
-  // Last text sent, so an unchanged line costs no host call.
-  shown?: string
-  agents: Map<string, AgentRecord>
-  // Insertion order is segment order.
-  running: Set<string>
-}
-
-const ensure = (s: State, id: string) => {
-  let rec = s.agents.get(id)
-  if (!rec) s.agents.set(id, (rec = { reqs: 0, inTok: 0, outTok: 0, reqMs: 0 }))
-  return rec
-}
-
-const tagged = (tag?: string) => (tag ? ` [${tag}]` : '')
-
-const summary = (s: State, tps: string) =>
-  `tok/s: ${tps}${tagged(s.mainModel)} · in: ${compact(s.totalIn)} · out: ${compact(s.totalOut)}`
-
-const segment = (r: AgentRecord) =>
-  r.live !== undefined
-    ? `${r.label}${tagged(r.liveModel)} ~${r.live.toFixed(0)} (live)`
-    : `${r.label}${tagged(r.tpsModel)} ${r.tps!.toFixed(1)}`
-
-// The one place the status line is composed: every event writes state, then renders.
-// A subagent shows from its first figure until its run ends, and only once it has a label.
-const statusText = (s: State) => {
-  const segs = [...s.running]
-    .map(id => s.agents.get(id))
-    .filter((r): r is AgentRecord => !!r && r.label !== undefined && !r.ignored && (r.live ?? r.tps) !== undefined)
-    .map(segment)
-  const main = s.mainTps === undefined ? undefined : summary(s, s.mainTps)
-  if (!segs.length) return main
-  return main ? `${main} │ ${segs.join(' · ')}` : segs.join(' · ')
-}
+import { plainText, type Tag } from './readout.ts'
+import { ensure, type Listing, newState, readout, type State, uniqueLabel } from './state.ts'
 
 function render($: EngineInterface, s: State) {
-  const text = statusText(s)
+  if (s.asks === 0) place($, s)
+  const text = plainText(readout(s))
   if (text === s.shown) return
   s.shown = text
-  $.ui.status(text)
+  // The band's hook reads the state when it draws; the status line takes the text.
+  if (s.inBand) $.ui.invalidate('ui.render')
+  else $.ui.status(text)
 }
 
-// Agent descriptions are a few words; one line, cut by code point, and an id suffix keeps two alike apart.
-const uniqueLabel = (s: State, description: string, id: string) => {
-  const chars = [...description]
-  const base = chars.length > LABEL_MAX ? `${chars.slice(0, LABEL_MAX - 1).join('').trimEnd()}…` : description
-  const taken = [...s.running].some(o => o !== id && s.agents.get(o)?.label === base)
-  return taken ? `${base}-${id.slice(-4)}` : base
+// Moves the readout to the band where a surface draws one (the terminal, the desktop app), else
+// to the status line (a -p run, the SDK). Asked once at the start, then at each attach or detach.
+function place($: EngineInterface, s: State) {
+  const ask = ++s.asks
+  void $.session
+    .surfaces()
+    .then(
+      list => list.some(x => x === 'terminal' || x === 'desktop'),
+      () => false,
+    )
+    .then(inBand => {
+      // An attach or detach since asked again: its answer decides.
+      if (ask !== s.asks || inBand === s.inBand) return
+      s.inBand = inBand
+      // Off the place that had it, then drawn anew where it goes now.
+      if (inBand) $.ui.status(undefined)
+      else $.ui.invalidate('ui.render')
+      s.shown = undefined
+      render($, s)
+    })
 }
 
 // Names the agent from $.agent.list(). Never awaited before a request is sent, so it delays nothing.
@@ -131,14 +81,39 @@ async function finish($: EngineInterface, s: State, id: string, durationMs: numb
 }
 
 export const register: Register = on => {
-  const s: State = { totalIn: 0, totalOut: 0, agents: new Map(), running: new Set() }
+  const s = newState()
+
+  // The band above the prompt, raised on the terminal and the desktop app. A survey has it to
+  // itself. A collapsed band still takes the tree: the engine hides it until it is expanded.
+  on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
+    if (!s.inBand || e.props.hasSurvey) return next(e)
+    const r = readout(s)
+    if (!r.main && !r.agents.length) return next(e)
+    // What `next(e)` draws (core's own band, the hooks beneath) stays, under the rows.
+    return bandTree($.ui.resolve(e), r, await next(e))
+  })
+
+  // Asked after next(e), so the roster already has the change whichever end of the chain keeps it.
+  on('session.attach', async ($, e, next) => {
+    const r = await next(e)
+    place($, s)
+    return r
+  })
+
+  on('session.detach', async ($, e, next) => {
+    const r = await next(e)
+    place($, s)
+    return r
+  })
 
   on('turn.start', async ($, e, next) => {
+    // Asked before the first figure, so the readout starts where it stays.
+    if (s.asks === 0) place($, s)
     if (e.agentId === undefined) s.lastMark = await $.clock.now()
     else {
       // Hidden until its first figure; the label found in an earlier run is kept.
       const rec = ensure(s, e.agentId)
-      Object.assign(rec, { reqs: 0, inTok: 0, outTok: 0, reqMs: 0, tps: undefined, live: undefined, tpsModel: undefined, liveModel: undefined })
+      Object.assign(rec, { reqs: 0, inTok: 0, outTok: 0, reqMs: 0, tps: undefined, live: undefined, tpsTag: undefined, liveTag: undefined })
       s.running.add(e.agentId)
     }
     return next(e)
@@ -147,10 +122,15 @@ export const register: Register = on => {
   on('turn.step', async function* ($, e, next) {
     const id = e.agentId
     // A tag is set only beside the figure it labels, so the line never pairs one request's
-    // figure with another's model. The live estimate has only the model the request named;
-    // the exact figure takes the one the API says answered.
-    const liveTag = modelTag(e.model)
-    const stopTag = (f: RequestFigure) => (f.usage?.model ? modelTag(f.usage.model) : liveTag)
+    // figure with another's model or effort. The live estimate has the model and effort the
+    // request named; the exact figure takes the model the API says answered, and keeps the
+    // effort only when that is still the model named: a hook beneath may have sent another.
+    const liveTag: Tag = { model: modelTag(e.model), effort: e.effort }
+    const stopTag = (f: RequestFigure): Tag => {
+      if (!f.usage?.model) return liveTag
+      const model = modelTag(f.usage.model)
+      return model === liveTag.model ? liveTag : { model }
+    }
     if (id !== undefined) {
       const rec = ensure(s, id)
       // Its start may be unheard (spawned inside a hook of ours, or a hot reload mid-run).
@@ -166,7 +146,7 @@ export const register: Register = on => {
         live: n => {
           want()
           rec.live = n
-          rec.liveModel = liveTag
+          rec.liveTag = liveTag
           render($, s)
         },
         // Subagents log one summary line per run, at turn.complete, not one per request.
@@ -178,14 +158,14 @@ export const register: Register = on => {
             rec.outTok += f.usage.outTok
             rec.reqMs += f.endAt - f.sentAt
             rec.tps = f.usage.tps
-            rec.tpsModel = stopTag(f)
+            rec.tpsTag = stopTag(f)
           }
-          rec.live = rec.liveModel = undefined
+          rec.live = rec.liveTag = undefined
           render($, s)
         },
         end: () => {
           want()
-          rec.live = rec.liveModel = undefined
+          rec.live = rec.liveTag = undefined
           render($, s)
         },
       })
@@ -194,7 +174,7 @@ export const register: Register = on => {
     return yield* meter(next(e), () => $.clock.now(), {
       live: n => {
         s.mainTps = `~${n.toFixed(0)} (live)`
-        s.mainModel = liveTag
+        s.mainTag = liveTag
         render($, s)
       },
       stop: f => {
@@ -203,14 +183,14 @@ export const register: Register = on => {
           s.totalIn += inTok
           s.totalOut += outTok
           s.lastTps = tps
-          s.lastModel = stopTag(f)
+          s.lastTag = stopTag(f)
           const delta = s.lastMark === undefined ? '' : `  Δ ${secs(f.endAt - s.lastMark)}`
           const ttft = f.firstAt === undefined ? '' : `  ttft: ${secs(f.firstAt - f.sentAt)}`
           $.ui.log(
             `${stamp(f.endAt)}${delta}  in: ${compact(inTok)}  out: ${compact(outTok)}  t: ${secs(f.endAt - f.sentAt)}${ttft}  tok/s: ${tps.toFixed(1)}/s`,
           )
           s.mainTps = tps.toFixed(1)
-          s.mainModel = s.lastModel
+          s.mainTag = s.lastTag
           render($, s)
         }
         s.lastMark = f.endAt
@@ -220,7 +200,7 @@ export const register: Register = on => {
       end: () => {
         if (s.lastTps === undefined) return
         s.mainTps = s.lastTps.toFixed(1)
-        s.mainModel = s.lastModel
+        s.mainTag = s.lastTag
         render($, s)
       },
     })

@@ -1,6 +1,6 @@
 # tok-speed
 
-Shows how fast the model is answering in Claude Code: one log line per main-loop model request in the transcript, plus a pinned status line under the prompt that also shows each running subagent's speed.
+Shows how fast the model is answering in Claude Code: one log line per main-loop model request in the transcript, plus a readout above the prompt with the latest tok/s, the model and effort that produced it, and each running subagent's speed. A host that draws no band above the prompt (`claude -p`, the SDK) gets the same readout as one plain status line.
 
 ## Install
 
@@ -9,7 +9,7 @@ Shows how fast the model is answering in Claude Code: one log line per main-loop
 /plugin install tok-speed@agent-plugins-marketplace
 ```
 
-Requires a Claude Code build with function hooks (`hooks.json` `modules`), 2.1.302 or later.
+Requires a Claude Code build with function hooks (`hooks.json` `modules`) and the `AbovePrompt` band, 2.1.322 or later (the build it was checked on).
 
 ## What it shows
 
@@ -28,21 +28,31 @@ Requires a Claude Code build with function hooks (`hooks.json` `modules`), 2.1.3
 | `ttft` | Time to the first streamed chunk |
 | `tok/s` | `out / t` |
 
-**Status line** — pinned under the prompt, beside any existing `statusLine`:
+**Readout** — in the terminal and the desktop app, drawn in the band above the prompt:
 
 ```text
-tok/s: 84.9 [opus-5.5] · in: 1.5M · out: 13K
+tok-speed: tok/s: 84.9 [opus-5.5(high)] · in: 1.5M · out: 13K
 ```
 
-While a response streams it shows a live estimate (`~72 (live) [opus-5.5]`, from streamed characters at ~4 chars/token); the API's exact figure replaces it when the request ends. `in`/`out` are session totals of the main loop. The `[…]` tag names the model of the request that produced the figure beside it (see [Model tag](#model-tag)).
+The model name is drawn in the theme's `ide` color (blue), the effort in `inactive` (gray) and the rest in `warning`, the yellow of the status line. All three are theme keys, so they follow a light or dark theme.
 
-**Subagents** — while subagents run, the status line adds `│` and one `<label> [<model>] <tok/s>` segment per running subagent, each with its own live estimate and exact figure:
+While a response streams it shows a live estimate (`~72 (live) [opus-5.5(high)]`, from streamed characters at ~4 chars/token); the API's exact figure replaces it when the request ends. `in`/`out` are session totals of the main loop. The `[…]` tag names the model and effort of the request that produced the figure beside it (see [Model tag](#model-tag)).
+
+**Subagents** — each running subagent gets a row of its own under the main one, `<label> [<model>(<effort>)] <tok/s>`, with its own live estimate and exact figure:
 
 ```text
-tok/s: 84.9 [opus-5.5] · in: 1.5M · out: 13K │ scout-auth [haiku-5.5] 61.2 · review-pr [sonnet-5.5] ~72 (live)
+tok-speed: tok/s: 84.9 [opus-5.5(high)] · in: 1.5M · out: 13K
+  scout-auth [haiku-5.5] 61.2
+  review-pr [sonnet-5.5(medium)] ~72 (live)
 ```
 
-The label is the Agent call's `description` (whitespace folded to one line, cut to 20 characters with `…`; the agent type when the description is empty; `-<last 4 of id>` added when two running agents share one). A segment appears with the agent's first figure and leaves when its run ends. With no subagent running the line is exactly the main readout above.
+The label is the Agent call's `description` (whitespace folded to one line, cut to 20 characters with `…`; the agent type when the description is empty; `-<last 4 of id>` added when two running agents share one). A row appears with the agent's first figure and leaves when its run ends. With no subagent running the band holds the main row alone.
+
+**Without a band** — `claude -p`, the SDK, or a session where no attached surface draws the band: the readout goes to the status line as one plain line, the subagents after `│` and joined by `·`:
+
+```text
+tok/s: 84.9 [opus-5.5(high)] · in: 1.5M · out: 13K │ scout-auth [haiku-5.5] 61.2 · review-pr [sonnet-5.5(medium)] ~72 (live)
+```
 
 When a subagent run ends, one dim summary line goes to the main transcript (no per-request lines for subagents):
 
@@ -59,7 +69,8 @@ agent scout-auth  reqs: 7  in: 310K  out: 4.2K  t: 58.3s  tok/s: 72.0/s
 
 ### Model tag
 
-- **Source:** a live estimate is tagged with the model the request names (`turn.step`'s `model`); the exact figure with the model the API says answered (the stop chunk's `usage.model`), so the exact figure stays right even when another hook renames the request's model after tok-speed sees it. A tag only ever changes together with its figure: a request that fails before its stop puts back the previous figure and its tag.
+- **Form:** `[<model>(<effort>)]`. The effort is the level the request asks for (`low` … `max`), or a token budget shortened like the token counts (`32K`). A request without effort gives `[<model>]`.
+- **Source:** a live estimate is tagged with the model and effort the request names (`turn.step`'s `model` and `effort`); the exact figure with the model the API says answered (the stop chunk's `usage.model`), so the exact figure stays right even when another hook renames the request's model after tok-speed sees it. The exact figure keeps the request's effort only while that model shortens to the same tag as the model the request named; otherwise it shows the model alone, since the effort was asked of another model. A stop chunk that reports no model keeps the live tag. A tag only ever changes together with its figure: a request that fails before its stop puts back the previous figure and its tag.
 - **Shortening:** the provider wrapping (`[1m]`, Vertex `@date`, Bedrock ARN path, `us.`/`global.`/`anthropic.` and `-v1:0`), the `claude-` prefix and the snapshot date or `-latest` are dropped; what remains splits into family and dotted version, in either order. No family list, so new families need no update.
 
 | Model id | Tag |
@@ -71,14 +82,21 @@ agent scout-auth  reqs: 7  in: 310K  out: 4.2K  t: 58.3s  tok/s: 72.0/s
 | `opus` (alias) | `opus` |
 | `gpt-4o` (not Claude) | `gpt-4o` |
 
+Limits of the effort tag:
+
+- A request that names its model by alias (`haiku`) is answered under a full id that shortens to another tag (`haiku-5.5`), so its exact figure shows no effort.
+- The tag shows the effort the request asks for, not proof of what was sent. Per the `TurnStepInput.effort` contract (2.1.322 types), a number goes out on internal builds only; on a model that takes effort per message, a level on a step with tool results alone is not sent while another is in force; and the engine may lower a level the model does not take.
+
 Transcript log lines carry no tag.
 
 ## Notes
 
 - `tok/s` is measured over the whole request, as omp does. Hidden thinking streams no chunks yet counts in `output_tokens`, so timing from the first chunk would inflate the rate.
-- Subagents are shown once `$.agent.list()` names them; teammates and ids it does not list (workflow agents, compaction/memory forks) get no segment and no summary line. A background agent logs one summary line per run.
-- The status line has no length cap: with many subagents the terminal may cut or wrap it; the main readout stays first.
-- Dim lines are transcript-only, never sent to the model. `claude -p` / SDK hosts receive them as `ui_log` / `ui_status` messages.
+- Subagents are shown once `$.agent.list()` names them; teammates and ids it does not list (workflow agents, compaction/memory forks) get no row and no summary line. A background agent logs one summary line per run.
+- Each row is cut at the band's edge with `…`, never wrapped: with N subagents running the band is 1 + N rows tall, and the engine scrolls it once it passes the band's `maxRows`.
+- The readout hides on purpose while the band is collapsed (ctrl+x ctrl+a) and while a survey has the band; it comes back with the band. Another plugin's `AbovePrompt` hook that runs above tok-speed and does not call `next(e)` hides it too.
+- The status line is used only when no attached surface draws the band. A session with both the terminal and a phone attached shows the readout in the terminal's band only: the phone and the VS Code extension draw no `AbovePrompt` band, so they get no readout while it does.
+- Dim lines are transcript-only, never sent to the model. SDK hosts receive them as `ui_log` / `ui_status` messages; a plain `claude -p` run has no status row and keeps the status text in its debug log (`kept here: …`).
 - Session totals live in the module and restart when the plugin reloads.
 
 ## Layout
@@ -89,11 +107,16 @@ plugins/tok-speed/
 │   └── plugin.json
 ├── hooks/
 │   ├── hooks.json          # { "modules": ["./register.ts"] }
-│   ├── register.ts         # turn.start + turn.step + turn.complete hooks, status line
+│   ├── register.ts         # turn, band and session hooks; picks the band or the status line
 │   ├── register.test.ts    # claude plugin test plugins/tok-speed
+│   ├── state.ts            # session figures and subagent records (no host calls)
+│   ├── readout.ts          # the readout as model / effort / text spans, and its one-line form
+│   ├── readout.test.ts
+│   ├── band.tsx            # the colored rows drawn above the prompt
+│   ├── band.test.tsx
 │   ├── meter.ts            # per-request timing over a step stream (no host calls)
 │   ├── meter.test.ts
-│   ├── format.ts           # timestamp / token / seconds / model-tag formatting
+│   ├── format.ts           # timestamp / token / seconds / model-tag / effort formatting
 │   └── format.test.ts
 ├── tsconfig.json           # extends the types Claude Code lays in .claude-plugin/types/
 ├── CHANGELOG.md

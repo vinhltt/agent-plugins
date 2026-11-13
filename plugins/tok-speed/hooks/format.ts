@@ -1,4 +1,4 @@
-// Text formatting shared by the log lines and the status line.
+// Text formatting shared by the log lines and the readout's model and effort tag.
 
 const pad = (n: number) => String(n).padStart(2, '0')
 
@@ -7,7 +7,7 @@ export const stamp = (ms: number) => {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`
 }
 
-export const compact =(n: number) =>
+export const compact = (n: number) =>
   n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${(n / 1e3).toFixed(n >= 1e4 ? 0 : 1)}K` : String(n)
 
 export const secs = (ms: number) => `${(ms / 1000).toFixed(1)}s`
@@ -15,7 +15,7 @@ export const secs = (ms: number) => `${(ms / 1000).toFixed(1)}s`
 // A version part is one or two digits; a snapshot date has eight.
 const VERSION_PART = /^\d{1,2}$/
 
-// Short model name for the status line, family plus dotted version (`opus-5.5`), from any
+// Short model name for the readout, family plus dotted version (`opus-5.5`), from any
 // provider's id. No family list, so a new family needs no code change.
 export const modelTag = (id: string) => {
   const s = id
@@ -39,3 +39,6 @@ export const modelTag = (id: string) => {
   if (!family) return s
   return version ? `${family}-${version}` : family
 }
+
+// A request's effort for the tag: a level as named (`high`), a token budget shortened (`32K`).
+export const effortLabel = (effort?: string | number) => (typeof effort === 'number' ? compact(effort) : effort)
