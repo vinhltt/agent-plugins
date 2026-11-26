@@ -1,40 +1,46 @@
 import { expect, test } from 'claude-code/testing'
 import { agentRow, mainRow, plainText, rowText, type Span } from './readout.ts'
 
-const main = { tps: '82.4', tag: { model: 'opus-5.5', effort: 'xhigh' }, totalIn: 165_000, totalOut: 2_900 }
+const main = { tps: '82.4', tag: { model: 'opus-5.5', effort: 'xhigh' }, totalIn: 165_000, totalOut: 2_900, runMs: 4_332_000 }
 
 const roles = (spans: Span[]) => spans.filter(s => s.role !== 'rest').map(s => [s.role, s.text])
 
-test('the main row names the model and the effort as their own spans', () => {
+test('the main row names the model and the effort as their own spans, and the run after them', () => {
   const row = mainRow(main)
-  expect(rowText(row)).toBe('tok/s: 82.4 [opus-5.5(xhigh)] · in: 165K · out: 2.9K')
+  expect(rowText(row)).toBe('tok/s: 82.4 [opus-5.5(xhigh)] · run: 1h12m · in: 165K · out: 2.9K')
   expect(roles(row)).toEqual([['model', 'opus-5.5'], ['effort', '(xhigh)']])
 })
 
 test('a request without effort has a model span and no effort span', () => {
   const row = mainRow({ ...main, tag: { model: 'haiku-5.5' } })
-  expect(rowText(row)).toBe('tok/s: 82.4 [haiku-5.5] · in: 165K · out: 2.9K')
+  expect(rowText(row)).toBe('tok/s: 82.4 [haiku-5.5] · run: 1h12m · in: 165K · out: 2.9K')
   expect(roles(row)).toEqual([['model', 'haiku-5.5']])
 })
 
 test('a figure without a tag shows no brackets', () => {
-  expect(rowText(mainRow({ ...main, tag: undefined }))).toBe('tok/s: 82.4 · in: 165K · out: 2.9K')
+  expect(rowText(mainRow({ ...main, tag: undefined }))).toBe('tok/s: 82.4 · run: 1h12m · in: 165K · out: 2.9K')
 })
 
-test('a subagent row shows its live estimate while one stands, else its exact figure', () => {
-  const exact = { label: 'scout-auth', tps: 107.8, tpsTag: { model: 'opus-5.5', effort: 'xhigh' } }
-  expect(rowText(agentRow(exact))).toBe('scout-auth [opus-5.5(xhigh)] 107.8')
+test('without a run figure the main row has no run field', () => {
+  expect(rowText(mainRow({ ...main, runMs: undefined }))).toBe('tok/s: 82.4 [opus-5.5(xhigh)] · in: 165K · out: 2.9K')
+})
+
+test('a subagent row shows its live estimate while one stands, else its exact figure, then how long it ran', () => {
+  const exact = { label: 'scout-auth', tps: 107.8, tpsTag: { model: 'opus-5.5', effort: 'xhigh' }, runMs: 48_000 }
+  expect(rowText(agentRow(exact))).toBe('scout-auth [opus-5.5(xhigh)] 107.8 · 48s')
   const live = { ...exact, live: 95.4, liveTag: { model: 'haiku-5.5', effort: 'low' } }
-  expect(rowText(agentRow(live))).toBe('scout-auth [haiku-5.5(low)] ~95 (live)')
+  expect(rowText(agentRow(live))).toBe('scout-auth [haiku-5.5(low)] ~95 (live) · 48s')
   expect(roles(agentRow(live))).toEqual([['model', 'haiku-5.5'], ['effort', '(low)']])
+  expect(rowText(agentRow({ ...exact, runMs: undefined }))).toBe('scout-auth [opus-5.5(xhigh)] 107.8')
 })
 
-test('the plain line puts the subagents after the main readout, and stands a lone one alone', () => {
-  const a = agentRow({ label: 'scout-a', tps: 75, tpsTag: { model: 'opus-5.5' } })
-  const b = agentRow({ label: 'scout-b', live: 61, liveTag: { model: 'haiku-5.5' } })
+test('the plain line parts the main readout and each subagent by │, and stands a lone one alone', () => {
+  const a = agentRow({ label: 'scout-a', tps: 75, tpsTag: { model: 'opus-5.5' }, runMs: 75_000 })
+  const b = agentRow({ label: 'scout-b', live: 61, liveTag: { model: 'haiku-5.5' }, runMs: 252_000 })
   expect(plainText({ main: mainRow(main), agents: [a, b] })).toBe(
-    'tok/s: 82.4 [opus-5.5(xhigh)] · in: 165K · out: 2.9K │ scout-a [opus-5.5] 75.0 · scout-b [haiku-5.5] ~61 (live)',
+    'tok/s: 82.4 [opus-5.5(xhigh)] · run: 1h12m · in: 165K · out: 2.9K │ scout-a [opus-5.5] 75.0 · 1m15s │ scout-b [haiku-5.5] ~61 (live) · 4m12s',
   )
-  expect(plainText({ agents: [a] })).toBe('scout-a [opus-5.5] 75.0')
+  expect(plainText({ agents: [a, b] })).toBe('scout-a [opus-5.5] 75.0 · 1m15s │ scout-b [haiku-5.5] ~61 (live) · 4m12s')
+  expect(plainText({ agents: [a] })).toBe('scout-a [opus-5.5] 75.0 · 1m15s')
   expect(plainText({ agents: [] })).toBeUndefined()
 })

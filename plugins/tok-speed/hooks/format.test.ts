@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { effortLabel, modelTag } from './format.ts'
+import { dur, effortLabel, modelTag } from './format.ts'
 
 const cases: [id: string, tag: string][] = [
   ['claude-opus-5-5', 'opus-5.5'],
@@ -38,3 +38,22 @@ test('effortLabel shortens a token budget', () => {
 test('effortLabel has nothing for a request without effort', () => {
   expect(effortLabel(undefined)).toBeUndefined()
 })
+
+const durations: [ms: number, text: string][] = [
+  [0, '0s'],
+  [59_900, '59s'],
+  [60_000, '1m00s'],
+  [65_000, '1m05s'],
+  [252_000, '4m12s'],
+  [3_599_000, '59m59s'],
+  [3_600_000, '1h00m'],
+  [4_332_000, '1h12m'],
+  [(26 * 3600 + 5 * 60) * 1000, '26h05m'],
+  [-500, '0s'],
+]
+
+for (const [ms, text] of durations) {
+  test(`dur(${ms}) is '${text}'`, () => {
+    expect(dur(ms)).toBe(text)
+  })
+}

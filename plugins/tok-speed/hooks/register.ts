@@ -2,39 +2,35 @@ import type { EngineInterface, Register } from 'claude-code'
 import { bandTree } from './band.tsx'
 import { compact, modelTag, secs, stamp } from './format.ts'
 import { meter, type RequestFigure } from './meter.ts'
-import { plainText, type Tag } from './readout.ts'
-import { ensure, type Listing, newState, readout, type State, uniqueLabel } from './state.ts'
+import type { Tag } from './readout.ts'
+import { now, pace, place, reconcile, render } from './readout-upkeep.ts'
+import { isRunning, pause, resume, start, stop } from './run-clock.ts'
+import { load, pending } from './session-totals.ts'
+import { type AgentRecord, ensure, type Listing, MAIN, newState, readout, type State, startOver, uniqueLabel } from './state.ts'
 
-function render($: EngineInterface, s: State) {
-  if (s.asks === 0) place($, s)
-  const text = plainText(readout(s))
-  if (text === s.shown) return
-  s.shown = text
-  // The band's hook reads the state when it draws; the status line takes the text.
-  if (s.inBand) $.ui.invalidate('ui.render')
-  else $.ui.status(text)
-}
+// A subagent's turns count toward the run once it is known to be one the readout shows.
+const counts = (rec: AgentRecord) => rec.label !== undefined && !rec.ignored
 
-// Moves the readout to the band where a surface draws one (the terminal, the desktop app), else
-// to the status line (a -p run, the SDK). Asked once at the start, then at each attach or detach.
-function place($: EngineInterface, s: State) {
-  const ask = ++s.asks
-  void $.session
-    .surfaces()
-    .then(
-      list => list.some(x => x === 'terminal' || x === 'desktop'),
-      () => false,
-    )
-    .then(inBand => {
-      // An attach or detach since asked again: its answer decides.
-      if (ask !== s.asks || inBand === s.inBand) return
-      s.inBand = inBand
-      // Off the place that had it, then drawn anew where it goes now.
-      if (inBand) $.ui.status(undefined)
-      else $.ui.invalidate('ui.render')
-      s.shown = undefined
-      render($, s)
-    })
+// The person's answer is not agent work: a question or a plan approval holds its loop's turn
+// until the call returns, however it returns. What the call returns or throws goes on untouched.
+async function waitForPerson<E extends { agentId?: string }, R>(
+  $: EngineInterface,
+  s: State,
+  e: E,
+  next: (e: E) => Promise<R>,
+): Promise<R> {
+  const from = (await now($, s)) ?? s.now
+  // The turn held, not the loop: an answer that comes after this turn ended changes no later turn.
+  const held = from === undefined ? undefined : pause(s.clock, e.agentId ?? MAIN, from)
+  pace($, s)
+  try {
+    return await next(e)
+  } finally {
+    // An answer with no time read leaves the turn held until its loop's next request.
+    const to = await now($, s)
+    if (to !== undefined) resume(s.clock, held, to)
+    pace($, s)
+  }
 }
 
 // Names the agent from $.agent.list(). Never awaited before a request is sent, so it delays nothing.
@@ -48,6 +44,10 @@ function lookup($: EngineInterface, s: State, id: string): Promise<Listing> {
       if (!a) return 'absent'
       if (a.type === 'teammate' || a.teammateId !== undefined) rec.ignored = true
       else rec.label = uniqueLabel(s, a.description.replace(/\s+/g, ' ').trim() || a.type, id)
+      // Named while its turn is open: it counts from now on. `open`, not `running`: a turn that
+      // ended stays in `running` while the hooks beneath turn.complete run, and must not reopen.
+      if (counts(rec) && rec.open && !s.clock.turns.has(id) && s.now !== undefined) start(s.clock, id, s.now)
+      pace($, s)
       render($, s)
       return 'listed'
     },
@@ -100,22 +100,68 @@ export const register: Register = on => {
     return r
   })
 
+  // A detach that comes with the session's end runs inside session.end: asking then could take
+  // the band away before the totals are written.
   on('session.detach', async ($, e, next) => {
     const r = await next(e)
-    place($, s)
+    if (e.reason !== 'end') place($, s)
     return r
+  })
+
+  // The session's totals are written once, taken as the clock is read. A /clear or a resume
+  // goes on in this process under another session, which starts from zero; done before the
+  // write, so an agent that ends meanwhile counts in the new one.
+  on('session.end', async ($, e, next) => {
+    const at = await now($, s)
+    const p = pending(s)
+    if (e.reason === 'clear' || e.reason === 'resume') {
+      s.loads++
+      // No turn.complete may follow for the turn the /clear cut short.
+      const to = at ?? s.now
+      if (to !== undefined) stop(s.clock, MAIN, to)
+      startOver(s, at)
+      pace($, s)
+      render($, s)
+    }
+    if (p) {
+      try {
+        await $.store.set(p.key, p.value)
+      } catch {
+        // The session keeps what it had at the last save.
+      }
+    }
+    return next(e)
   })
 
   on('turn.start', async ($, e, next) => {
     // Asked before the first figure, so the readout starts where it stays.
     if (s.asks === 0) place($, s)
-    if (e.agentId === undefined) s.lastMark = await $.clock.now()
-    else {
+    // A start the clock could not time opens at the loop's first request instead.
+    const at = await now($, s)
+    if (e.agentId === undefined) {
+      s.lastMark = at
+      if (at !== undefined) start(s.clock, MAIN, at)
+      // Not awaited: the request goes out without waiting on the store.
+      void load($, s, at).then(added => added && render($, s))
+    } else {
       // Hidden until its first figure; the label found in an earlier run is kept.
       const rec = ensure(s, e.agentId)
-      Object.assign(rec, { reqs: 0, inTok: 0, outTok: 0, reqMs: 0, tps: undefined, live: undefined, tpsTag: undefined, liveTag: undefined })
+      Object.assign(rec, {
+        reqs: 0,
+        inTok: 0,
+        outTok: 0,
+        reqMs: 0,
+        tps: undefined,
+        live: undefined,
+        tpsTag: undefined,
+        liveTag: undefined,
+        startedAt: at,
+        open: true,
+      })
       s.running.add(e.agentId)
+      if (counts(rec) && at !== undefined) start(s.clock, e.agentId, at)
     }
+    pace($, s)
     return next(e)
   })
 
@@ -143,7 +189,17 @@ export const register: Register = on => {
         if (rec.label === undefined && !rec.ignored && !rec.listing) void lookup($, s, id)
       }
       return yield* meter(next(e), () => $.clock.now(), {
-        live: n => {
+        // Opens the turn whose start went unheard, as `running` above does for the row, and ends
+        // a wait whose answer went untimed: a request going out means the person has answered.
+        sent: at => {
+          s.now = at
+          if (!rec.open || rec.startedAt === undefined) rec.startedAt = at
+          rec.open = true
+          if (counts(rec) && !isRunning(s.clock, id)) start(s.clock, id, at)
+          pace($, s)
+        },
+        live: (n, at) => {
+          s.now = at
           want()
           rec.live = n
           rec.liveTag = liveTag
@@ -151,6 +207,7 @@ export const register: Register = on => {
         },
         // Subagents log one summary line per run, at turn.complete, not one per request.
         stop: f => {
+          s.now = f.endAt
           want()
           if (f.usage) {
             rec.reqs++
@@ -172,12 +229,21 @@ export const register: Register = on => {
     }
 
     return yield* meter(next(e), () => $.clock.now(), {
-      live: n => {
+      // A turn whose start went unheard (a hot reload mid-turn, a start the clock could not time)
+      // runs from its first request; a wait whose answer went untimed ends with it.
+      sent: at => {
+        s.now = at
+        if (!isRunning(s.clock, MAIN)) start(s.clock, MAIN, at)
+        pace($, s)
+      },
+      live: (n, at) => {
+        s.now = at
         s.mainTps = `~${n.toFixed(0)} (live)`
         s.mainTag = liveTag
         render($, s)
       },
       stop: f => {
+        s.now = f.endAt
         if (f.usage) {
           const { inTok, outTok, tps } = f.usage
           s.totalIn += inTok
@@ -206,14 +272,31 @@ export const register: Register = on => {
     })
   })
 
+  // A question or a plan approval waits on the person. Two registrations, each with its matcher:
+  // a hook on every tool call would sit around every call of every agent.
+  on('tool.call', { tool: 'AskUserQuestion' }, ($, e, next) => waitForPerson($, s, e, next))
+  on('tool.call', { tool: 'ExitPlanMode' }, ($, e, next) => waitForPerson($, s, e, next))
+
   on('turn.complete', async ($, e, next) => {
     const id = e.agentId
-    if (id === undefined) return next(e)
-    // `finally`: the segment leaves even when a hook beneath throws.
+    // Stopped before the hooks beneath run: their time is not the agent's, and a figure drawn
+    // while they run must not climb and then fall back.
+    const to = (await now($, s)) ?? s.now
+    if (id !== undefined) {
+      const rec = s.agents.get(id)
+      if (rec) rec.open = false
+    }
+    if (to !== undefined) stop(s.clock, id ?? MAIN, to)
+    pace($, s)
+    // `finally`: the segment leaves, and the main row shows the turn's run, even when a hook beneath throws.
     try {
       return await next(e)
     } finally {
-      await finish($, s, id, e.durationMs)
+      if (id === undefined) {
+        render($, s)
+        // An agent whose end went unheard stops counting once main is done.
+        void reconcile($, s)
+      } else await finish($, s, id, e.durationMs)
     }
   })
 }

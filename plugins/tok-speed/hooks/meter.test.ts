@@ -43,12 +43,14 @@ const record = () => {
   const events: string[] = []
   const lives: number[] = []
   const stops: RequestFigure[] = []
+  const marks: [event: string, at: number][] = []
   const ev: MeterEvents = {
-    live: n => { events.push('live'); lives.push(n) },
+    sent: at => { events.push('sent'); marks.push(['sent', at]) },
+    live: (n, at) => { events.push('live'); lives.push(n); marks.push(['live', at]) },
     stop: f => { events.push('stop'); stops.push(f) },
     end: () => { events.push('end') },
   }
-  return { ev, events, lives, stops }
+  return { ev, events, lives, stops, marks }
 }
 
 const drain = async (stream: AsyncGenerator<TurnStepChunk, TurnStepResult>) => {
@@ -91,7 +93,7 @@ test('a stop chunk without usage reports a stop with no usage, then the end', as
   await drain(meter(stream(), clock, ev))
   expect(stops.length).toBe(1)
   expect(stops[0]?.usage).toBeUndefined()
-  expect(events.filter(e => e !== 'live')).toEqual(['stop', 'end'])
+  expect(events.filter(e => e !== 'live')).toEqual(['sent', 'stop', 'end'])
 })
 
 test('a stream cut short without a stop chunk reports only its end, once', async () => {
@@ -123,7 +125,7 @@ test('a stream that throws still reports its end once, and the error reaches the
     error = err
   }
   expect((error as Error | undefined)?.message).toBe('stream failed')
-  expect(events).toEqual(['live', 'end'])
+  expect(events).toEqual(['sent', 'live', 'end'])
 })
 
 test('a stream its reader abandons mid-way still reports its end once', async () => {
@@ -132,5 +134,32 @@ test('a stream its reader abandons mid-way still reports its end once', async ()
   const m = meter(stream(), clock, ev)
   for (let i = 0; i < 20; i++) await m.next()
   await m.return(result)
-  expect(events).toEqual(['live', 'end'])
+  expect(events).toEqual(['sent', 'live', 'end'])
+})
+
+test('sent reports the first clock read, and each live estimate the time of its sample', async () => {
+  const { clock, stream } = script()
+  const { ev, events, marks } = record()
+  await drain(meter(stream(), clock, ev))
+  expect(events[0]).toBe('sent')
+  // No clock read of its own: the times are those the meter read for its figures.
+  expect(marks).toEqual([['sent', 0], ['live', 2200], ['live', 3400]])
+})
+
+test('sent comes before the first chunk is asked for, so a request that fails at once has its mark', async () => {
+  let now = 500
+  const { ev, events, marks } = record()
+  async function* failing(): AsyncGenerator<TurnStepChunk, TurnStepResult> {
+    now += 1000
+    throw new Error('refused')
+  }
+  let failed = false
+  try {
+    await drain(meter(failing(), async () => now, ev))
+  } catch {
+    failed = true
+  }
+  expect(failed).toBe(true)
+  expect(events).toEqual(['sent', 'end'])
+  expect(marks).toEqual([['sent', 500]])
 })

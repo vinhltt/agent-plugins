@@ -12,6 +12,15 @@ export const compact = (n: number) =>
 
 export const secs = (ms: number) => `${(ms / 1000).toFixed(1)}s`
 
+// How long agents ran, cut down to the second: `45s`, `4m12s`, `1h12m`. From an hour on the
+// seconds go, so the field stays short on a long session.
+export const dur = (ms: number) => {
+  const s = Math.floor(Math.max(0, ms) / 1000)
+  if (s < 60) return `${s}s`
+  if (s < 3600) return `${Math.floor(s / 60)}m${pad(s % 60)}s`
+  return `${Math.floor(s / 3600)}h${pad(Math.floor(s / 60) % 60)}m`
+}
+
 // A version part is one or two digits; a snapshot date has eight.
 const VERSION_PART = /^\d{1,2}$/
 

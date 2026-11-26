@@ -1,8 +1,13 @@
 // What tok-speed keeps for the session and the pure reads of it. No `$` reaches this module:
-// the engine only lets `$` reach functions declared at the top of register.ts.
+// the engine lets `$` reach only functions declared at a module's top level, which take the state.
+import type { Timer } from 'claude-code'
 import { agentRow, mainRow, type Readout, type Tag } from './readout.ts'
+import { newRunClock, rebase, type RunClock, runMs } from './run-clock.ts'
 
 const LABEL_MAX = 20
+
+// The main loop's key in the run clock. No agent id has angle brackets.
+export const MAIN = '<main>'
 
 // One subagent's figures for its current run, plus what survives between its runs.
 export interface AgentRecord {
@@ -20,16 +25,22 @@ export interface AgentRecord {
   // One tag (model and effort) per figure: an aborted request clears `live` but leaves an earlier request's `tps`.
   tpsTag?: Tag
   liveTag?: Tag
+  startedAt?: number // when this run began, as the clock read it: at its start, or its first request when the start went unheard
+  // Its turn is open: from its start or first request until turn.complete. Apart from `running`,
+  // which keeps the row until the hooks beneath turn.complete return.
+  open?: boolean
 }
 
 // What one lookup learned: only 'absent' is proof the id is not an agent we show; 'error' says nothing.
 export type Listing = 'listed' | 'absent' | 'error'
 
-// Created per register() call: a hot reload starts the session totals over, which is fine for a readout.
-// One object rather than closure variables because the engine only lets `$` reach functions
-// declared at the top of register.ts, so those functions take the state as an argument.
+// Created per register() call. A hot reload starts it over; the session's stored totals come
+// back at the next main turn. One object rather than closure variables because `$` reaches only
+// top-level function declarations, so those take the state as an argument.
 export interface State {
   lastMark?: number
+  now?: number // the latest time the clock was read; the readout's figures run to it
+  clock: RunClock
   totalIn: number
   totalOut: number
   lastTps?: number
@@ -47,6 +58,17 @@ export interface State {
   agents: Map<string, AgentRecord>
   // Insertion order is segment order.
   running: Set<string>
+  // Draws the run each second while the band shows it and a loop is busy.
+  timer?: Timer
+  // When the ticker last saved the totals and checked for agents that ended unheard.
+  minuteAt?: number
+  // The session whose stored totals were added in. Until then nothing is saved: a write would
+  // put this process's part over what the session already had.
+  session?: string
+  // Session loads started, so only the latest one's answer applies.
+  loads: number
+  // The first save after a load also trims the store.
+  prune?: boolean
 }
 
 export const ensure = (s: State, id: string) => {
@@ -57,18 +79,27 @@ export const ensure = (s: State, id: string) => {
 
 // The one place the readout is composed: every event writes state, then renders.
 // A subagent shows from its first figure until its run ends, and only once it has a label.
+// Run figures need a time read: before the first, neither row has one.
 export const readout = (s: State): Readout => ({
   main:
     s.mainTps === undefined
       ? undefined
-      : mainRow({ tps: s.mainTps, tag: s.mainTag, totalIn: s.totalIn, totalOut: s.totalOut }),
+      : mainRow({
+          tps: s.mainTps,
+          tag: s.mainTag,
+          totalIn: s.totalIn,
+          totalOut: s.totalOut,
+          runMs: s.now === undefined ? undefined : runMs(s.clock, s.now),
+        }),
   agents: [...s.running]
     .map(id => s.agents.get(id))
     .filter(
       (r): r is AgentRecord & { label: string } =>
         !!r && r.label !== undefined && !r.ignored && (r.live ?? r.tps) !== undefined,
     )
-    .map(agentRow),
+    .map(r =>
+      agentRow({ ...r, runMs: s.now === undefined || r.startedAt === undefined ? undefined : Math.max(0, s.now - r.startedAt) }),
+    ),
 })
 
 // Agent descriptions are a few words; one line, cut by code point, and an id suffix keeps two alike apart.
@@ -79,11 +110,22 @@ export const uniqueLabel = (s: State, description: string, id: string) => {
   return taken ? `${base}-${id.slice(-4)}` : base
 }
 
+// Another session goes on in this process (a /clear, a resume): what ran and was spent stays
+// with the one before. A turn still busy counts on, from `at`, in the new one.
+export const startOver = (s: State, at: number | undefined) => {
+  s.session = undefined
+  rebase(s.clock, at)
+  s.totalIn = s.totalOut = 0
+  s.mainTps = s.lastTps = s.mainTag = s.lastTag = undefined
+}
+
 export const newState = (): State => ({
   totalIn: 0,
   totalOut: 0,
   inBand: false,
   asks: 0,
+  loads: 0,
+  clock: newRunClock(),
   agents: new Map(),
   running: new Set(),
 })

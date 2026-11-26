@@ -5,6 +5,20 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.11.0] - 2026-11-26
+
+### Added
+
+- tok-speed: the main readout shows `run`, how long agents have run this session: the time any loop had a turn going, counted once across agents running at once and without the time a question or a plan approval waits on you. On the band it moves each second while an agent works and stands still while all are idle.
+- tok-speed: each subagent row ends with how long its current run has gone, from zero at each new run.
+- tok-speed: run time and token totals are kept per session in the plugin store and carry across `--resume`, `/resume` and a plugin reload; `/clear` starts them from zero.
+
+### Changed
+
+- tok-speed v0.5.0: on the plain status line the main readout and each subagent are now apart by `│`, since `·` parts the fields inside each; `in`/`out` carry across a resume and start from zero at `/clear`. Transcript log lines are unchanged.
+- tok-speed now requires Claude Code 2.1.332 or later (was 2.1.322), for the plugin store and the timers the run time uses.
+- Marketplace + README: tok-speed description mentions the run time and that it carries across resume.
+
 ## [1.10.0] - 2026-11-13
 
 ### Added

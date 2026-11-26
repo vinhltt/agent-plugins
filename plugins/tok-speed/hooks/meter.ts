@@ -16,8 +16,10 @@ export interface RequestFigure {
 }
 
 export interface MeterEvents {
-  /** Tokens/s estimated from the characters streamed so far. */
-  live?(estimate: number): void
+  /** The request is on its way: the time of the meter's first clock read. */
+  sent?(at: number): void
+  /** Tokens/s estimated from the characters streamed so far, and when it was sampled. */
+  live?(estimate: number, at: number): void
   /** Every stop chunk. */
   stop?(figure: RequestFigure): void
   /** Every stream end, exactly once: after a stop chunk, cut short without one, thrown or abandoned. */
@@ -40,6 +42,7 @@ export async function* meter(
   ev: MeterEvents,
 ): AsyncGenerator<TurnStepChunk, TurnStepResult> {
   const sentAt = await clock()
+  ev.sent?.(sentAt)
   let firstAt: number | undefined
   let chars = 0
   let chunks = 0
@@ -76,8 +79,9 @@ export async function* meter(
       } else if (chunk.kind !== 'engine') {
         if (firstAt === undefined) firstAt = await clock()
         else if (++chunks % LIVE_SAMPLE_EVERY === 0) {
-          const elapsed = ((await clock()) - sentAt) / 1000
-          if (elapsed > 0) ev.live?.(chars / CHARS_PER_TOKEN / elapsed)
+          const at = await clock()
+          const elapsed = (at - sentAt) / 1000
+          if (elapsed > 0) ev.live?.(chars / CHARS_PER_TOKEN / elapsed, at)
         }
       }
       yield chunk

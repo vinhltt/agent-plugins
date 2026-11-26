@@ -1,6 +1,6 @@
 # tok-speed
 
-Shows how fast the model is answering in Claude Code: one log line per main-loop model request in the transcript, plus a readout above the prompt with the latest tok/s, the model and effort that produced it, and each running subagent's speed. A host that draws no band above the prompt (`claude -p`, the SDK) gets the same readout as one plain status line.
+Shows how fast the model is answering in Claude Code: one log line per main-loop model request in the transcript, plus a readout above the prompt with the latest tok/s, the model and effort that produced it, how long agents have run this session, and each running subagent's speed and run time. A host that draws no band above the prompt (`claude -p`, the SDK) gets the same readout as one plain status line.
 
 ## Install
 
@@ -9,7 +9,7 @@ Shows how fast the model is answering in Claude Code: one log line per main-loop
 /plugin install tok-speed@agent-plugins-marketplace
 ```
 
-Requires a Claude Code build with function hooks (`hooks.json` `modules`) and the `AbovePrompt` band, 2.1.322 or later (the build it was checked on).
+Requires a Claude Code build with function hooks (`hooks.json` `modules`), the `AbovePrompt` band and the plugin store, 2.1.332 or later (the build it was checked on).
 
 ## What it shows
 
@@ -31,27 +31,29 @@ Requires a Claude Code build with function hooks (`hooks.json` `modules`) and th
 **Readout** — in the terminal and the desktop app, drawn in the band above the prompt:
 
 ```text
-tok-speed: tok/s: 84.9 [opus-5.5(high)] · in: 1.5M · out: 13K
+tok-speed: tok/s: 84.9 [opus-5.5(high)] · run: 1h12m · in: 1.5M · out: 13K
 ```
 
 The model name is drawn in the theme's `ide` color (blue), the effort in `inactive` (gray) and the rest in `warning`, the yellow of the status line. All three are theme keys, so they follow a light or dark theme.
 
 While a response streams it shows a live estimate (`~72 (live) [opus-5.5(high)]`, from streamed characters at ~4 chars/token); the API's exact figure replaces it when the request ends. `in`/`out` are session totals of the main loop. The `[…]` tag names the model and effort of the request that produced the figure beside it (see [Model tag](#model-tag)).
 
-**Subagents** — each running subagent gets a row of its own under the main one, `<label> [<model>(<effort>)] <tok/s>`, with its own live estimate and exact figure:
+**Run time** — `run` is how long agents have run this session: the time any loop, the main one or a subagent with a row, had a turn going, tool time included. Loops running at once count once, and the time a question (`AskUserQuestion`) or a plan approval (`ExitPlanMode`) waits on you is left out unless another agent is working meanwhile. On the band it moves each second while an agent works and stands still while all are idle. It reads `45s` and `4m12s` under an hour, then `1h12m`; `run` comes before `in` so a narrow terminal that cuts the row keeps it. It carries across a resume, as do `in` and `out` (see [Across resume](#across-resume)).
+
+**Subagents** — each running subagent gets a row of its own under the main one, `<label> [<model>(<effort>)] <tok/s> · <run>`, with its own live estimate and exact figure, and how long its current run has gone (from zero at each new run):
 
 ```text
-tok-speed: tok/s: 84.9 [opus-5.5(high)] · in: 1.5M · out: 13K
-  scout-auth [haiku-5.5] 61.2
-  review-pr [sonnet-5.5(medium)] ~72 (live)
+tok-speed: tok/s: 84.9 [opus-5.5(high)] · run: 1h12m · in: 1.5M · out: 13K
+  scout-auth [haiku-5.5] 61.2 · 2m05s
+  review-pr [sonnet-5.5(medium)] ~72 (live) · 40s
 ```
 
 The label is the Agent call's `description` (whitespace folded to one line, cut to 20 characters with `…`; the agent type when the description is empty; `-<last 4 of id>` added when two running agents share one). A row appears with the agent's first figure and leaves when its run ends. With no subagent running the band holds the main row alone.
 
-**Without a band** — `claude -p`, the SDK, or a session where no attached surface draws the band: the readout goes to the status line as one plain line, the subagents after `│` and joined by `·`:
+**Without a band** — `claude -p`, the SDK, or a session where no attached surface draws the band: the readout goes to the status line as one plain line, the main readout and each subagent apart by `│`, since `·` parts the fields inside each. The line changes only with the figures: `run` does not tick there.
 
 ```text
-tok/s: 84.9 [opus-5.5(high)] · in: 1.5M · out: 13K │ scout-auth [haiku-5.5] 61.2 · review-pr [sonnet-5.5(medium)] ~72 (live)
+tok/s: 84.9 [opus-5.5(high)] · run: 1h12m · in: 1.5M · out: 13K │ scout-auth [haiku-5.5] 61.2 · 2m05s │ review-pr [sonnet-5.5(medium)] ~72 (live) · 40s
 ```
 
 When a subagent run ends, one dim summary line goes to the main transcript (no per-request lines for subagents):
@@ -85,9 +87,20 @@ agent scout-auth  reqs: 7  in: 310K  out: 4.2K  t: 58.3s  tok/s: 72.0/s
 Limits of the effort tag:
 
 - A request that names its model by alias (`haiku`) is answered under a full id that shortens to another tag (`haiku-5.5`), so its exact figure shows no effort.
-- The tag shows the effort the request asks for, not proof of what was sent. Per the `TurnStepInput.effort` contract (2.1.322 types), a number goes out on internal builds only; on a model that takes effort per message, a level on a step with tool results alone is not sent while another is in force; and the engine may lower a level the model does not take.
+- The tag shows the effort the request asks for, not proof of what was sent. Per the `TurnStepInput.effort` contract (2.1.332 types), a number goes out on internal builds only; on a model that takes effort per message, a level on a step with tool results alone is not sent while another is in force; and the engine may lower a level the model does not take.
 
 Transcript log lines carry no tag.
+
+### Across resume
+
+`run`, `in` and `out` are kept per session in the plugin's own store, a JSON file Claude Code keeps under `~/.claude/plugins/store/`, as `{ run, in, out, at }` under the session id. They are written as the agents go idle, each minute while one works, and once as the session ends, and only where the band shows; a `claude -p` run writes nothing. The 200 sessions written last are kept.
+
+- `claude --resume` and `/resume` go on from the session's figures; the time with no Claude Code process running is not counted.
+- `/clear` starts all three from zero for the session that follows. A background agent still running counts on in the new session.
+- A forked session starts from zero.
+- A copy loaded with `--plugin-dir` has a store file of its own, apart from the installed plugin's.
+- The first prompt of a session adds its stored figures in; until then, and after a plugin reload mid-turn until the next prompt, nothing is written, so a store that cannot be read never has a smaller figure written over it.
+- A crash loses at most what ran since the last write, about a minute. The same session open in two terminals keeps the figures of whichever wrote last.
 
 ## Notes
 
@@ -97,7 +110,9 @@ Transcript log lines carry no tag.
 - The readout hides on purpose while the band is collapsed (ctrl+x ctrl+a) and while a survey has the band; it comes back with the band. Another plugin's `AbovePrompt` hook that runs above tok-speed and does not call `next(e)` hides it too.
 - The status line is used only when no attached surface draws the band. A session with both the terminal and a phone attached shows the readout in the terminal's band only: the phone and the VS Code extension draw no `AbovePrompt` band, so they get no readout while it does.
 - Dim lines are transcript-only, never sent to the model. SDK hosts receive them as `ui_log` / `ui_status` messages; a plain `claude -p` run has no status row and keeps the status text in its debug log (`kept here: …`).
-- Session totals live in the module and restart when the plugin reloads.
+- What `run` leaves in: waits on a permission dialog or an MCP elicitation, and time the machine sleeps while an agent has a turn going.
+- What `run` leaves out: teammates, ids `$.agent.list()` does not name, and background shells. A new background agent counts from its first figure, when it is first named. A clock read that fails can only leave time out, never add any.
+- An agent the engine stops without its end reaching tok-speed stops counting when the main turn ends, and on the band also within a minute while main is idle or waits on you.
 
 ## Layout
 
@@ -107,16 +122,26 @@ plugins/tok-speed/
 │   └── plugin.json
 ├── hooks/
 │   ├── hooks.json          # { "modules": ["./register.ts"] }
-│   ├── register.ts         # turn, band and session hooks; picks the band or the status line
+│   ├── register.ts         # turn, band, question and session hooks; picks the band or the status line
 │   ├── register.test.ts    # claude plugin test plugins/tok-speed
+│   ├── register-run.test.ts      # run time: turns, waits, the ticker, agents that ended unheard
+│   ├── register-session.test.ts  # /clear, resume, the store, a reload
+│   ├── run-test-rig.ts     # the scripted engine the run tests drive
+│   ├── readout-upkeep.ts   # clock reads, drawing, the one-second ticker, ending stuck agent turns
+│   ├── session-totals.ts   # loading and writing the session's run and token totals
 │   ├── state.ts            # session figures and subagent records (no host calls)
+│   ├── run-clock.ts        # the run clock: busy while any loop has a turn going (no host calls)
+│   ├── run-clock.test.ts
+│   ├── run-record.ts       # the stored record and which records to trim (no host calls)
+│   ├── run-record.test.ts
+│   ├── state.test.ts
 │   ├── readout.ts          # the readout as model / effort / text spans, and its one-line form
 │   ├── readout.test.ts
 │   ├── band.tsx            # the colored rows drawn above the prompt
 │   ├── band.test.tsx
 │   ├── meter.ts            # per-request timing over a step stream (no host calls)
 │   ├── meter.test.ts
-│   ├── format.ts           # timestamp / token / seconds / model-tag / effort formatting
+│   ├── format.ts           # timestamp / token / seconds / duration / model-tag / effort formatting
 │   └── format.test.ts
 ├── tsconfig.json           # extends the types Claude Code lays in .claude-plugin/types/
 ├── CHANGELOG.md

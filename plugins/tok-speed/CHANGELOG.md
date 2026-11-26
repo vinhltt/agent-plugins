@@ -4,6 +4,19 @@ All notable changes to this plugin will be documented in this file.
 
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), Semver.
 
+## [0.5.0] - 2026-11-26
+
+### Added
+- Run time on the main readout: · run: <dur> after the model tag, the time any loop (main or a subagent with a row) had a turn going this session, counted once across agents running at once and without the time a question or a plan approval waits on you
+- Each subagent row ends with how long its current run has gone, from zero at each new run
+- On the band the run time moves each second while an agent works and stands still while all are idle; an agent whose end never reaches the plugin stops counting when the main turn ends, or within a minute while main is idle or waits on you
+- Run time and token totals are kept per session in the plugin store and carry across --resume, /resume and a plugin reload; /clear starts them from zero
+
+### Changed
+- Plain status line: the main readout and each subagent are now apart by │, since · parts the fields inside each
+- in/out now carry across a resume of the session and start from zero at /clear
+- Requires Claude Code 2.1.332 or later (was 2.1.322), for the plugin store and the timers the run time uses
+
 ## [0.4.0] - 2026-11-13
 
 ### Added

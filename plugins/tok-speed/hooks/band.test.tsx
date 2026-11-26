@@ -13,9 +13,9 @@ const props = {
   view: {},
 }
 
-const main = mainRow({ tps: '82.4', tag: { model: 'opus-5.5', effort: 'xhigh' }, totalIn: 165_000, totalOut: 2_900 })
-const scout = agentRow({ label: 'scout-auth', tps: 107.8, tpsTag: { model: 'haiku-5.5', effort: 'low' } })
-const review = agentRow({ label: 'review-pr', live: 61, liveTag: { model: 'sonnet-5.5' } })
+const main = mainRow({ tps: '82.4', tag: { model: 'opus-5.5', effort: 'xhigh' }, totalIn: 165_000, totalOut: 2_900, runMs: 4_332_000 })
+const scout = agentRow({ label: 'scout-auth', tps: 107.8, tpsTag: { model: 'haiku-5.5', effort: 'low' }, runMs: 48_000 })
+const review = agentRow({ label: 'review-pr', live: 61, liveTag: { model: 'sonnet-5.5' }, runMs: 5_000 })
 
 // Draws the tree the way tok-speed's hook does, from a test hook at the bottom of the band's chain.
 const draw = (
@@ -48,9 +48,9 @@ test('the main row comes first with the prefix, then one indented row per subage
   const ui = await draw($, on, { main, agents: [scout, review] })
 
   expect((await rowsOf(ui)).map(r => r.text)).toEqual([
-    `${PREFIX}tok/s: 82.4 [opus-5.5(xhigh)] · in: 165K · out: 2.9K`,
-    `${AGENT_INDENT}scout-auth [haiku-5.5(low)] 107.8`,
-    `${AGENT_INDENT}review-pr [sonnet-5.5] ~61 (live)`,
+    `${PREFIX}tok/s: 82.4 [opus-5.5(xhigh)] · run: 1h12m · in: 165K · out: 2.9K`,
+    `${AGENT_INDENT}scout-auth [haiku-5.5(low)] 107.8 · 48s`,
+    `${AGENT_INDENT}review-pr [sonnet-5.5] ~61 (live) · 5s`,
   ])
   expect((await ui.find({ type: 'Text', text: /^\(low\)$/ }))?.props.color).toBe(EFFORT_COLOR)
   expect((await ui.find({ type: 'Text', text: /^sonnet-5\.5$/ }))?.props.color).toBe(MODEL_COLOR)
@@ -59,7 +59,7 @@ test('the main row comes first with the prefix, then one indented row per subage
 test('with no main figure yet, the first subagent row takes the prefix', async ($, on) => {
   const ui = await draw($, on, { agents: [scout] })
 
-  expect((await rowsOf(ui)).map(r => r.text)).toEqual([`${PREFIX}scout-auth [haiku-5.5(low)] 107.8`])
+  expect((await rowsOf(ui)).map(r => r.text)).toEqual([`${PREFIX}scout-auth [haiku-5.5(low)] 107.8 · 48s`])
 })
 
 test('what a hook beneath drew stays, after the rows', async ($, on) => {

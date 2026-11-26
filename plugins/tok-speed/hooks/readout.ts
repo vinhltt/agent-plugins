@@ -1,7 +1,7 @@
 // The readout as data: one row for the main loop, one per subagent shown, each row a run of
 // spans that says what every piece of text is. The status line joins the text; the band
 // above the prompt colors the model and the effort. Pure: no `$` reaches this module.
-import { compact, effortLabel } from './format.ts'
+import { compact, dur, effortLabel } from './format.ts'
 
 // What a figure is tagged with: the model that made it and the effort its request asked for.
 // One per request, never changed after, so a restored figure can share its tag.
@@ -17,7 +17,7 @@ export interface Span {
 
 export type Row = Span[]
 
-// Kept apart, not as one list: the status line puts `│` only after a main row.
+// Kept apart, not as one list: the band indents a subagent's row, never the main one.
 export interface Readout {
   main?: Row
   agents: Row[]
@@ -28,6 +28,7 @@ export interface MainFigure {
   tag?: Tag
   totalIn: number
   totalOut: number
+  runMs?: number // how long agents ran this session; absent until the clock was read
 }
 
 // A running subagent's figures: its live estimate while one stands, else its last exact one.
@@ -37,6 +38,7 @@ export interface AgentFigure {
   liveTag?: Tag
   tps?: number
   tpsTag?: Tag
+  runMs?: number // how long this run of the agent has been going
 }
 
 const rest = (text: string): Span => ({ text, role: 'rest' })
@@ -51,24 +53,25 @@ const tagSpans = (tag?: Tag): Span[] => {
   return spans
 }
 
+// `run` stands before `in`, so a band cut at a narrow terminal's edge keeps it.
 export const mainRow = (m: MainFigure): Row => [
   rest(`tok/s: ${m.tps}`),
   ...tagSpans(m.tag),
-  rest(` · in: ${compact(m.totalIn)} · out: ${compact(m.totalOut)}`),
+  rest(`${m.runMs === undefined ? '' : ` · run: ${dur(m.runMs)}`} · in: ${compact(m.totalIn)} · out: ${compact(m.totalOut)}`),
 ]
 
-export const agentRow = (a: AgentFigure): Row =>
-  a.live !== undefined
-    ? [rest(a.label), ...tagSpans(a.liveTag), rest(` ~${a.live.toFixed(0)} (live)`)]
-    : [rest(a.label), ...tagSpans(a.tpsTag), rest(` ${a.tps!.toFixed(1)}`)]
+export const agentRow = (a: AgentFigure): Row => {
+  const run = a.runMs === undefined ? '' : ` · ${dur(a.runMs)}`
+  return a.live !== undefined
+    ? [rest(a.label), ...tagSpans(a.liveTag), rest(` ~${a.live.toFixed(0)} (live)${run}`)]
+    : [rest(a.label), ...tagSpans(a.tpsTag), rest(` ${a.tps!.toFixed(1)}${run}`)]
+}
 
 export const rowText = (row: Row) => row.map(s => s.text).join('')
 
-// The one-line form, for a host with no band: the main readout, then `│` and the subagents joined
-// by `·`; a lone subagent stands without a separator. Undefined when there is nothing to show.
+// The one-line form, for a host with no band: the main readout and the subagents, each apart by
+// `│`, since `·` already parts the fields inside a row. Undefined when there is nothing to show.
 export const plainText = (r: Readout) => {
-  const main = r.main && rowText(r.main)
-  const segs = r.agents.map(rowText)
-  if (!segs.length) return main
-  return main ? `${main} │ ${segs.join(' · ')}` : segs.join(' · ')
+  const segs = [...(r.main ? [r.main] : []), ...r.agents].map(rowText)
+  return segs.length ? segs.join(' │ ') : undefined
 }
