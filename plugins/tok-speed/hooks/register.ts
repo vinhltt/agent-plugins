@@ -1,4 +1,5 @@
 import type { EngineInterface, Register } from 'claude-code'
+import { closeWait, loopGone, openWait, requestSent, requestStopped, toolEnded, toolSeen, turnEnded, turnStarted } from './agent-status.ts'
 import { bandTree } from './band.tsx'
 import { compact, modelTag, secs, stamp } from './format.ts'
 import { meter, type RequestFigure } from './meter.ts'
@@ -7,29 +8,36 @@ import { now, pace, place, reconcile, render } from './readout-upkeep.ts'
 import { isRunning, pause, resume, start, stop } from './run-clock.ts'
 import { load, pending } from './session-totals.ts'
 import { type AgentRecord, ensure, type Listing, MAIN, newState, readout, type State, startOver, uniqueLabel } from './state.ts'
+import { compaction, formAnswered, formOpened, permissionAsked, stopSeen, toolDone } from './status-hooks.ts'
 
 // A subagent's turns count toward the run once it is known to be one the readout shows.
 const counts = (rec: AgentRecord) => rec.label !== undefined && !rec.ignored
 
 // The person's answer is not agent work: a question or a plan approval holds its loop's turn
-// until the call returns, however it returns. What the call returns or throws goes on untouched.
-async function waitForPerson<E extends { agentId?: string }, R>(
+// until the call returns, however it returns, and shows on the main row meanwhile, whichever loop
+// asked. What the call returns or throws goes on untouched.
+async function waitForPerson<E extends { agentId?: string; tool: string }, R>(
   $: EngineInterface,
   s: State,
   e: E,
   next: (e: E) => Promise<R>,
 ): Promise<R> {
+  const loop = e.agentId ?? MAIN
+  const wait = openWait(s.status, e.tool === 'ExitPlanMode' ? 'plan' : 'ask', loop)
   const from = (await now($, s)) ?? s.now
   // The turn held, not the loop: an answer that comes after this turn ended changes no later turn.
-  const held = from === undefined ? undefined : pause(s.clock, e.agentId ?? MAIN, from)
+  const held = from === undefined ? undefined : pause(s.clock, loop, from)
   pace($, s)
+  render($, s)
   try {
     return await next(e)
   } finally {
+    closeWait(s.status, wait)
     // An answer with no time read leaves the turn held until its loop's next request.
     const to = await now($, s)
     if (to !== undefined) resume(s.clock, held, to)
     pace($, s)
+    render($, s)
   }
 }
 
@@ -63,6 +71,8 @@ function lookup($: EngineInterface, s: State, id: string): Promise<Listing> {
 // A run ended: last chance to name the agent, then its one summary line.
 async function finish($: EngineInterface, s: State, id: string, durationMs: number) {
   s.running.delete(id)
+  // Whatever the agent had open waiting on the person ends with its run.
+  loopGone(s.status, id)
   const rec = s.agents.get(id)
   if (rec && rec.reqs > 0) {
     // Awaited after next(e), so only this hook's own return waits on it, and only when no step named the agent.
@@ -135,12 +145,18 @@ export const register: Register = on => {
 
   on('turn.start', async ($, e, next) => {
     // Asked before the first figure, so the readout starts where it stays.
-    if (s.asks === 0) place($, s)
+    const placing = s.asks === 0
+    if (placing) place($, s)
     // A start the clock could not time opens at the loop's first request instead.
     const at = await now($, s)
     if (e.agentId === undefined) {
       s.lastMark = at
       if (at !== undefined) start(s.clock, MAIN, at)
+      // Thinking from the start, so the slot never shows the last turn's outcome before the first
+      // request. Not on the very first turn: where the readout goes is still being asked, and the
+      // request a moment later draws it there.
+      turnStarted(s.status)
+      if (!placing) render($, s)
       // Not awaited: the request goes out without waiting on the store.
       void load($, s, at).then(added => added && render($, s))
     } else {
@@ -197,6 +213,8 @@ export const register: Register = on => {
           rec.open = true
           if (counts(rec) && !isRunning(s.clock, id)) start(s.clock, id, at)
           pace($, s)
+          // Its tools are over: a dialog it had open was answered.
+          if (toolEnded(s.status, id)) render($, s)
         },
         live: (n, at) => {
           s.now = at
@@ -235,7 +253,10 @@ export const register: Register = on => {
         s.now = at
         if (!isRunning(s.clock, MAIN)) start(s.clock, MAIN, at)
         pace($, s)
+        requestSent(s.status)
+        render($, s)
       },
+      tool: name => toolSeen(s.status, name),
       live: (n, at) => {
         s.now = at
         s.mainTps = `~${n.toFixed(0)} (live)`
@@ -257,9 +278,11 @@ export const register: Register = on => {
           )
           s.mainTps = tps.toFixed(1)
           s.mainTag = s.lastTag
-          render($, s)
         }
         s.lastMark = f.endAt
+        // A response that stopped for tools shows the first of them until the next request.
+        requestStopped(s.status, f.stopReason)
+        render($, s)
       },
       // A live estimate never outlives its stream: back to the last real figure, as v0.1.0 did
       // at every stream end, also after a stop chunk without usage that followed live samples.
@@ -277,6 +300,18 @@ export const register: Register = on => {
   on('tool.call', { tool: 'AskUserQuestion' }, ($, e, next) => waitForPerson($, s, e, next))
   on('tool.call', { tool: 'ExitPlanMode' }, ($, e, next) => waitForPerson($, s, e, next))
 
+  // The rest of what the status needs. Classic events only look: none holds a tool call, so a
+  // Bash still goes to the background and streams its output. No matcher: a dialog or a form of
+  // any tool of any loop shows, and with nothing open a tool's end costs no host call.
+  on('classic.PermissionRequest', ($, e, next) => permissionAsked($, s, e, next))
+  on('classic.PostToolUse', ($, e, next) => toolDone($, s, e, next))
+  on('classic.PostToolUseFailure', ($, e, next) => toolDone($, s, e, next))
+  on('classic.PermissionDenied', ($, e, next) => toolDone($, s, e, next))
+  on('classic.Stop', ($, e, next) => stopSeen($, s, e, next))
+  on('classic.Elicitation', ($, e, next) => formOpened($, s, e, next))
+  on('classic.ElicitationResult', ($, e, next) => formAnswered($, s, e, next))
+  on('session.compact', ($, e, next) => compaction($, s, e, next))
+
   on('turn.complete', async ($, e, next) => {
     const id = e.agentId
     // Stopped before the hooks beneath run: their time is not the agent's, and a figure drawn
@@ -288,6 +323,10 @@ export const register: Register = on => {
     }
     if (to !== undefined) stop(s.clock, id ?? MAIN, to)
     pace($, s)
+    if (id === undefined) {
+      turnEnded(s.status, e.reason)
+      render($, s)
+    }
     // `finally`: the segment leaves, and the main row shows the turn's run, even when a hook beneath throws.
     try {
       return await next(e)

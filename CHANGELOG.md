@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.12.0] - 2026-11-27
+
+### Added
+
+- tok-speed: the main row leads with a status, one word for what the main agent is doing or waiting for: `ask`, `plan`, `mcp` or `permit <Tool>` when something waits on you, else `think`, the tool its response called, `agents n`, `bg n` or `compact`, then `done`, `error` or `stopped` once its turn ends. It is colored by group, with what needs you drawn inverse. In the terminal an open dialog hides the band, so `permit` shows only after you approve, until the tool ends.
+- tok-speed: hooks on `PermissionRequest`, `PostToolUse`, `PostToolUseFailure`, `PermissionDenied`, `Stop`, `Elicitation`, `ElicitationResult` and `session.compact` feed the status. None has a matcher and all only look, so a Bash still goes to the background with ctrl+b and streams its output.
+
+### Changed
+
+- tok-speed v0.6.0: on the band the status takes the place of the `tok-speed: ` prefix in a 12-cell slot, so `tok/s` stands still as the word changes; the plain status line leads with it, unpadded. The main row shows from main's first request on. Transcript log lines are unchanged.
+- Marketplace + README: tok-speed description says what the main agent is doing.
+
 ## [1.11.0] - 2026-11-26
 
 ### Added

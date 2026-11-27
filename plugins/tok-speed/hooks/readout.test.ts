@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { agentRow, mainRow, plainText, rowText, type Span } from './readout.ts'
+import { agentRow, mainRow, plainText, rowText, type Span, statusRow } from './readout.ts'
 
 const main = { tps: '82.4', tag: { model: 'opus-5.5', effort: 'xhigh' }, totalIn: 165_000, totalOut: 2_900, runMs: 4_332_000 }
 
@@ -43,4 +43,25 @@ test('the plain line parts the main readout and each subagent by │, and stands
   expect(plainText({ agents: [a, b] })).toBe('scout-a [opus-5.5] 75.0 · 1m15s │ scout-b [haiku-5.5] ~61 (live) · 4m12s')
   expect(plainText({ agents: [a] })).toBe('scout-a [opus-5.5] 75.0 · 1m15s')
   expect(plainText({ agents: [] })).toBeUndefined()
+})
+
+test('a status leads the main row as its own span, parted from the figures by ` · `', () => {
+  const row = mainRow({ ...main, status: { word: 'permit Bash', family: 'person' } })
+  expect(rowText(row)).toBe('permit Bash · tok/s: 82.4 [opus-5.5(xhigh)] · run: 1h12m · in: 165K · out: 2.9K')
+  expect(row[0]).toEqual({ text: 'permit Bash', role: 'status', family: 'person' })
+  expect(row[1]).toEqual({ text: ' · ', role: 'rest' })
+})
+
+test('a status with no figure yet is a row of its own, with no separator', () => {
+  const row = statusRow({ word: 'think', family: 'working' })
+  expect(row).toEqual([{ text: 'think', role: 'status', family: 'working' }])
+  expect(plainText({ main: row, agents: [] })).toBe('think')
+})
+
+test('the plain line has the status at the head and no padding', () => {
+  const a = agentRow({ label: 'scout-a', tps: 75, tpsTag: { model: 'opus-5.5' }, runMs: 75_000 })
+  expect(plainText({ main: mainRow({ ...main, status: { word: 'agents 1', family: 'delegated' } }), agents: [a] })).toBe(
+    'agents 1 · tok/s: 82.4 [opus-5.5(xhigh)] · run: 1h12m · in: 165K · out: 2.9K │ scout-a [opus-5.5] 75.0 · 1m15s',
+  )
+  expect(plainText({ main: statusRow({ word: 'done', family: 'done' }), agents: [a] })).toBe('done │ scout-a [opus-5.5] 75.0 · 1m15s')
 })

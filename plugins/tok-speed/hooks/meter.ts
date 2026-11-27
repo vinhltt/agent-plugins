@@ -1,4 +1,4 @@
-import type { TurnStepChunk, TurnStepResult, TurnUsage } from 'claude-code'
+import type { TurnStepChunk, TurnStepResult, TurnStepStopChunk, TurnUsage } from 'claude-code'
 
 // Live speed is estimated from streamed characters; the final figure always
 // comes from the API's output_tokens on the stop chunk.
@@ -11,6 +11,8 @@ export interface RequestFigure {
   sentAt: number
   endAt: number
   firstAt?: number
+  // Why the model stopped, as the stop chunk says: `tool_use` when it waits on tools.
+  stopReason: TurnStepStopChunk['stopReason']
   // Absent when the stop chunk carries no usage; the caller still sees the stop, as v0.1.0 did.
   usage?: { inTok: number; outTok: number; tps: number; model: string }
 }
@@ -20,6 +22,8 @@ export interface MeterEvents {
   sent?(at: number): void
   /** Tokens/s estimated from the characters streamed so far, and when it was sampled. */
   live?(estimate: number, at: number): void
+  /** Each tool call the response begins, by the tool's name, in the order streamed. */
+  tool?(name: string): void
   /** Every stop chunk. */
   stop?(figure: RequestFigure): void
   /** Every stream end, exactly once: after a stop chunk, cut short without one, thrown or abandoned. */
@@ -66,6 +70,7 @@ export async function* meter(
           sentAt,
           endAt,
           firstAt,
+          stopReason: chunk.stopReason,
           usage: u
             ? {
                 inTok: inputTokens(u),
@@ -77,6 +82,7 @@ export async function* meter(
             : undefined,
         })
       } else if (chunk.kind !== 'engine') {
+        if (chunk.kind === 'tool') ev.tool?.(chunk.name)
         if (firstAt === undefined) firstAt = await clock()
         else if (++chunks % LIVE_SAMPLE_EVERY === 0) {
           const at = await clock()

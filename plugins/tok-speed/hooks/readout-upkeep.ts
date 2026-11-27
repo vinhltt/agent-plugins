@@ -1,6 +1,7 @@
 // Keeps the readout current: reads the clock, draws the readout where it goes, moves the run
 // each second on the band, writes the totals, and ends the turns of agents that ended unheard.
 import type { AgentInfo, EngineInterface } from 'claude-code'
+import { loopGone } from './agent-status.ts'
 import { plainText } from './readout.ts'
 import { isBusy, stop } from './run-clock.ts'
 import { save } from './session-totals.ts'
@@ -57,8 +58,9 @@ async function tick($: EngineInterface, s: State) {
 }
 
 // Closes the turns of agents the engine no longer runs: a turn.complete never heard would keep
-// the clock busy for good. Only a turn seen open before asking: one the agent began while the
-// list was on its way stays. A list that fails ends nothing.
+// the clock busy for good, and a dialog or a form it left open would wait on the person for good.
+// Only a turn seen open before asking: one the agent began while the list was on its way stays.
+// A list that fails ends nothing.
 export async function reconcile($: EngineInterface, s: State) {
   const open = [...s.clock.turns].filter(([id]) => id !== MAIN)
   if (!open.length) return
@@ -81,6 +83,7 @@ export async function reconcile($: EngineInterface, s: State) {
     const rec = s.agents.get(id)
     if (rec) rec.open = false
     s.running.delete(id)
+    loopGone(s.status, id)
   }
   pace($, s)
   render($, s)

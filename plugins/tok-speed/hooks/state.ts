@@ -1,13 +1,13 @@
 // What tok-speed keeps for the session and the pure reads of it. No `$` reaches this module:
 // the engine lets `$` reach only functions declared at a module's top level, which take the state.
 import type { Timer } from 'claude-code'
-import { agentRow, mainRow, type Readout, type Tag } from './readout.ts'
+import { MAIN, newStatusState, resetStatus, type StatusState, statusOf } from './agent-status.ts'
+import { agentRow, mainRow, type Readout, statusRow, type Tag } from './readout.ts'
 import { newRunClock, rebase, type RunClock, runMs } from './run-clock.ts'
 
 const LABEL_MAX = 20
 
-// The main loop's key in the run clock. No agent id has angle brackets.
-export const MAIN = '<main>'
+export { MAIN }
 
 // One subagent's figures for its current run, plus what survives between its runs.
 export interface AgentRecord {
@@ -69,6 +69,8 @@ export interface State {
   loads: number
   // The first save after a load also trims the store.
   prune?: boolean
+  // What main is doing or waiting for: the word at the head of the main row.
+  status: StatusState
 }
 
 export const ensure = (s: State, id: string) => {
@@ -79,28 +81,34 @@ export const ensure = (s: State, id: string) => {
 
 // The one place the readout is composed: every event writes state, then renders.
 // A subagent shows from its first figure until its run ends, and only once it has a label.
-// Run figures need a time read: before the first, neither row has one.
-export const readout = (s: State): Readout => ({
-  main:
-    s.mainTps === undefined
-      ? undefined
-      : mainRow({
-          tps: s.mainTps,
-          tag: s.mainTag,
-          totalIn: s.totalIn,
-          totalOut: s.totalOut,
-          runMs: s.now === undefined ? undefined : runMs(s.clock, s.now),
-        }),
-  agents: [...s.running]
+// Run figures need a time read: before the first, neither row has one. A status with no main
+// figure yet is a main row of its own.
+export const readout = (s: State): Readout => {
+  const shown = [...s.running]
     .map(id => s.agents.get(id))
     .filter(
       (r): r is AgentRecord & { label: string } =>
         !!r && r.label !== undefined && !r.ignored && (r.live ?? r.tps) !== undefined,
     )
-    .map(r =>
+  // Counted from the rows shown, so `agents n` and the rows under it always agree.
+  const status = statusOf(s.status, shown.length)
+  return {
+    main:
+      s.mainTps === undefined
+        ? status && statusRow(status)
+        : mainRow({
+            status,
+            tps: s.mainTps,
+            tag: s.mainTag,
+            totalIn: s.totalIn,
+            totalOut: s.totalOut,
+            runMs: s.now === undefined ? undefined : runMs(s.clock, s.now),
+          }),
+    agents: shown.map(r =>
       agentRow({ ...r, runMs: s.now === undefined || r.startedAt === undefined ? undefined : Math.max(0, s.now - r.startedAt) }),
     ),
-})
+  }
+}
 
 // Agent descriptions are a few words; one line, cut by code point, and an id suffix keeps two alike apart.
 export const uniqueLabel = (s: State, description: string, id: string) => {
@@ -117,6 +125,7 @@ export const startOver = (s: State, at: number | undefined) => {
   rebase(s.clock, at)
   s.totalIn = s.totalOut = 0
   s.mainTps = s.lastTps = s.mainTag = s.lastTag = undefined
+  resetStatus(s.status)
 }
 
 export const newState = (): State => ({
@@ -128,4 +137,5 @@ export const newState = (): State => ({
   clock: newRunClock(),
   agents: new Map(),
   running: new Set(),
+  status: newStatusState(),
 })

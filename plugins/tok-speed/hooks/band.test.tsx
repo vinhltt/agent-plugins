@@ -1,7 +1,8 @@
 import type { ElementTable, On, RenderNode } from 'claude-code'
 import { type Engine, expect, test } from 'claude-code/testing'
-import { AGENT_INDENT, bandTree, EFFORT_COLOR, MODEL_COLOR, PREFIX, REST_COLOR } from './band.tsx'
-import { agentRow, mainRow, type Readout } from './readout.ts'
+import { type Family, SLOT } from './agent-status.ts'
+import { AGENT_INDENT, bandTree, EFFORT_COLOR, MODEL_COLOR, PREFIX, REST_COLOR, STATUS_COLOR } from './band.tsx'
+import { agentRow, mainRow, type Readout, statusRow } from './readout.ts'
 
 const props = {
   hasSurvey: false,
@@ -68,4 +69,70 @@ test('what a hook beneath drew stays, after the rows', async ($, on) => {
   const drawn = (await ui.drawn()) as { children: unknown[] }
   expect(drawn.children.length).toBe(3)
   expect(drawn.children.at(-1)).toEqual({ type: 'Text', children: ['offer'] })
+})
+
+const figure = { tps: '82.4', tag: { model: 'opus-5.5', effort: 'xhigh' }, totalIn: 165_000, totalOut: 2_900, runMs: 4_332_000 }
+const withStatus = (word: string, family: Family) => mainRow({ ...figure, status: { word, family } })
+
+test('a status takes the prefix\'s place, padded to a fixed slot so the figures never move', async ($, on) => {
+  const ui = await draw($, on, { main: withStatus('ask', 'person'), agents: [scout] })
+
+  const texts = (await rowsOf(ui)).map(r => r.text)
+  expect(texts).toEqual([
+    `ask${' '.repeat(SLOT - 3)} · tok/s: 82.4 [opus-5.5(xhigh)] · run: 1h12m · in: 165K · out: 2.9K`,
+    `${AGENT_INDENT}scout-auth [haiku-5.5(low)] 107.8 · 48s`,
+  ])
+  expect(texts[0]?.indexOf(' · tok/s')).toBe(SLOT)
+})
+
+// One hook drawing whichever readout the test sets, mounted again for each.
+const drawEach = (on: On) => {
+  const at = { r: { agents: [] } as Readout }
+  on('ui.render', { component: 'AbovePrompt' }, ($$, e) => bandTree($$.ui.resolve(e), at.r))
+  return async ($: Engine, r: Readout) => {
+    at.r = r
+    return $.ui.mount({ plugin: 'tok-speed', surface: 'terminal', component: 'AbovePrompt', props })
+  }
+}
+
+test('every status word, short or a full slot, puts tok/s at the same column', async ($, on) => {
+  const mount = drawEach(on)
+  for (const word of ['done', 'permit Bash', 'a_very_long…']) {
+    const [row] = await rowsOf(await mount($, { main: withStatus(word, 'working'), agents: [] }))
+    expect(row?.text.indexOf('tok/s')).toBe(SLOT + 3)
+  }
+})
+
+test('each family has its theme key; only what needs the person is drawn inverse', async ($, on) => {
+  const families: Family[] = ['person', 'working', 'delegated', 'done', 'error', 'stopped']
+  expect(families.map(f => STATUS_COLOR[f])).toEqual(['permission', 'claude', 'merged', 'success', 'error', 'inactive'])
+  const mount = drawEach(on)
+  for (const family of families) {
+    const word = `w-${family}`
+    const ui = await mount($, { main: withStatus(word, family), agents: [] })
+    const span = await ui.find({ type: 'Text', text: new RegExp(`^${word}$`) })
+    expect(span?.props.color).toBe(STATUS_COLOR[family])
+    expect(span?.props.inverse).toBe(family === 'person' ? true : undefined)
+  }
+})
+
+test('the inverse covers the word alone, not the padding or the separator', async ($, on) => {
+  const ui = await draw($, on, { main: withStatus('plan', 'person'), agents: [] })
+  const inverse = (await ui.findAll({ type: 'Text' })).filter(t => t.props.inverse)
+  expect(inverse.map(t => t.text)).toEqual(['plan'])
+})
+
+test('a status with no figure yet is the whole main row, without the prefix', async ($, on) => {
+  const ui = await draw($, on, { main: statusRow({ word: 'think', family: 'working' }), agents: [scout] })
+
+  const [first] = await rowsOf(ui)
+  expect(first?.text.trimEnd()).toBe('think')
+  expect(first?.text.startsWith(PREFIX)).toBe(false)
+})
+
+test('a main row with no status keeps the prefix', async ($, on) => {
+  const ui = await draw($, on, { main, agents: [] })
+
+  const [first] = await rowsOf(ui)
+  expect(first?.text).toBe(`${PREFIX}tok/s: 82.4 [opus-5.5(xhigh)] · run: 1h12m · in: 165K · out: 2.9K`)
 })

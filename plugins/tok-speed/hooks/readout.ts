@@ -1,6 +1,7 @@
 // The readout as data: one row for the main loop, one per subagent shown, each row a run of
 // spans that says what every piece of text is. The status line joins the text; the band
-// above the prompt colors the model and the effort. Pure: no `$` reaches this module.
+// above the prompt colors the status, the model and the effort. Pure: no `$` reaches this module.
+import type { Family, Status } from './agent-status.ts'
 import { compact, dur, effortLabel } from './format.ts'
 
 // What a figure is tagged with: the model that made it and the effort its request asked for.
@@ -10,10 +11,8 @@ export interface Tag {
   effort?: string | number
 }
 
-export interface Span {
-  text: string
-  role: 'model' | 'effort' | 'rest'
-}
+// A status carries its family, so the band can color it; the other roles have one color each.
+export type Span = { text: string; role: 'model' | 'effort' | 'rest' } | { text: string; role: 'status'; family: Family }
 
 export type Row = Span[]
 
@@ -24,6 +23,7 @@ export interface Readout {
 }
 
 export interface MainFigure {
+  status?: Status // what main is doing or waiting for, ahead of the figures
   tps: string // '75.0', or '~72 (live)' while a response streams
   tag?: Tag
   totalIn: number
@@ -53,8 +53,17 @@ const tagSpans = (tag?: Tag): Span[] => {
   return spans
 }
 
-// `run` stands before `in`, so a band cut at a narrow terminal's edge keeps it.
+// The word alone, apart from the ` · ` after it: the band pads between the two, so the fields that
+// follow stand still while the word changes. The plain line has no padding.
+const statusSpan = (st: Status): Span => ({ text: st.word, role: 'status', family: st.family })
+
+// Main's row before its first figure: the status and nothing else.
+export const statusRow = (st: Status): Row => [statusSpan(st)]
+
+// The status leads, the last field a band cut at its edge would lose. `run` stands before `in`,
+// so a narrow terminal keeps it.
 export const mainRow = (m: MainFigure): Row => [
+  ...(m.status ? [statusSpan(m.status), rest(' · ')] : []),
   rest(`tok/s: ${m.tps}`),
   ...tagSpans(m.tag),
   rest(`${m.runMs === undefined ? '' : ` · run: ${dur(m.runMs)}`} · in: ${compact(m.totalIn)} · out: ${compact(m.totalOut)}`),

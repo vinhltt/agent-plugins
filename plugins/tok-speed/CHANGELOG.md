@@ -4,6 +4,17 @@ All notable changes to this plugin will be documented in this file.
 
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), Semver.
 
+## [0.6.0] - 2026-11-27
+
+### Added
+- Status on the main row: one word for what the main agent is doing or waiting for (ask, plan, mcp, permit <Tool>, think, the tool its response called, agents n, bg n, compact, done, error or stopped), colored by group, with what needs you drawn inverse
+- Hooks on PermissionRequest, PostToolUse, PostToolUseFailure, PermissionDenied, Stop, Elicitation, ElicitationResult and session.compact; none has a matcher and all only look, so a Bash still goes to the background with ctrl+b and streams its output
+- Every wait on you shown also closes at its loop's next request, at its turn's end, once its agent is found gone, or at /clear; a dialog or form let through only after its loop ended never shows
+
+### Changed
+- On the band the status takes the place of the tok-speed: prefix, in a 12-cell slot, so tok/s stands still as the word changes; the plain status line leads with it, unpadded
+- The main row shows from main's first request on, the status alone until the first figure, and is redrawn at every status change, so the plain status line changes at least twice per request
+
 ## [0.5.0] - 2026-11-26
 
 ### Added

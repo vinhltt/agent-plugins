@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { agent, bandRows, done, end, main, mountBand, request, rig, runOf, sub } from './run-test-rig.ts'
+import { agent, bandRows, done, end, main, mountBand, request, rig, runOf, slot, sub } from './run-test-rig.ts'
 
 // The run and token totals of a session, across a /clear, a resume, another process and a reload.
 // Requests take no time and each spends 1.0K in and 300 out; the clock starts at 1_000_000.
@@ -41,7 +41,7 @@ test('/clear hides the main row and starts from zero before the write lands, whi
   await $.turn.start(main('t2'))
   await request($)
   await t.clock.advance(2_000)
-  expect((await bandRows(ui))[0]).toBe('tok-speed: tok/s: 0.0 [opus-5.5] · run: 2s · in: 1.0K · out: 300')
+  expect((await bandRows(ui))[0]).toBe(`${slot('think')}tok/s: 0.0 [opus-5.5] · run: 2s · in: 1.0K · out: 300`)
 })
 
 test('A, /clear, /resume A: the session goes on with all three figures', async ($, on) => {
@@ -66,7 +66,7 @@ test('A, /clear, /resume A: the session goes on with all three figures', async (
   await $.turn.complete(done())
   await t.clock.settle()
 
-  expect((await bandRows(ui))[0]).toBe('tok-speed: tok/s: 0.0 [opus-5.5] · run: 6s · in: 2.0K · out: 600')
+  expect((await bandRows(ui))[0]).toBe(`${slot('done')}tok/s: 0.0 [opus-5.5] · run: 6s · in: 2.0K · out: 600`)
   expect(t.writes.at(-1)).toEqual({ key: 'run:session-a', value: record(6_000, 2_000, 600, 1_008_000) })
   expect(t.writes.filter(w => w.key === 'run:session-b').at(-1)?.value).toEqual(record(2_000, 1_000, 300, 1_007_000))
 })
@@ -91,7 +91,7 @@ test('A, /clear, no prompt, /resume A: the session never loaded writes nothing, 
   await t.clock.advance(1_000)
   await $.turn.complete(done())
   await t.clock.settle()
-  expect((await bandRows(ui))[0]).toBe('tok-speed: tok/s: 0.0 [opus-5.5] · run: 6s · in: 2.0K · out: 600')
+  expect((await bandRows(ui))[0]).toBe(`${slot('done')}tok/s: 0.0 [opus-5.5] · run: 6s · in: 2.0K · out: 600`)
 })
 
 test('a background agent that ends between session.end and the first turn counts in the new session', async ($, on) => {
@@ -129,7 +129,7 @@ test('a fork, a new id with no record, starts from zero', async ($, on) => {
   await t.clock.advance(1_000)
   await $.turn.complete(done())
 
-  expect((await bandRows(ui))[0]).toBe('tok-speed: tok/s: 0.0 [opus-5.5] · run: 1s · in: 1.0K · out: 300')
+  expect((await bandRows(ui))[0]).toBe(`${slot('done')}tok/s: 0.0 [opus-5.5] · run: 1s · in: 1.0K · out: 300`)
 })
 
 test('an id that changes with no session.end heard: the session before keeps its totals, the new one starts from zero', async ($, on) => {
@@ -149,7 +149,7 @@ test('an id that changes with no session.end heard: the session before keeps its
   await request($)
   await t.clock.advance(1_000)
   await $.turn.complete(done())
-  expect((await bandRows(ui))[0]).toBe('tok-speed: tok/s: 0.0 [opus-5.5] · run: 1s · in: 1.0K · out: 300')
+  expect((await bandRows(ui))[0]).toBe(`${slot('done')}tok/s: 0.0 [opus-5.5] · run: 1s · in: 1.0K · out: 300`)
 })
 
 test('a session id that lands after its session ended is dropped, and the next session keeps its figures', async ($, on) => {
@@ -166,7 +166,7 @@ test('a session id that lands after its session ended is dropped, and the next s
   await t.clock.advance(1_000)
   await $.turn.complete(done())
 
-  expect((await bandRows(ui))[0]).toBe('tok-speed: tok/s: 0.0 [opus-5.5] · run: 6s · in: 1.0K · out: 300')
+  expect((await bandRows(ui))[0]).toBe(`${slot('done')}tok/s: 0.0 [opus-5.5] · run: 6s · in: 1.0K · out: 300`)
 })
 
 test('a load still on its way when the session ends is dropped, with no turn between', async ($, on) => {
@@ -220,7 +220,7 @@ test('a stored record that lands after its session ended is dropped', async ($, 
   await t.clock.advance(6_000)
   await $.turn.complete(done())
 
-  expect((await bandRows(ui))[0]).toBe('tok-speed: tok/s: 0.0 [opus-5.5] · run: 6s · in: 1.0K · out: 300')
+  expect((await bandRows(ui))[0]).toBe(`${slot('done')}tok/s: 0.0 [opus-5.5] · run: 6s · in: 1.0K · out: 300`)
 })
 
 // Store
@@ -255,7 +255,7 @@ test('a record that cannot be read is not written over, and the next turn adds i
   await t.clock.advance(1_000)
   await $.turn.complete(done())
   await t.clock.settle()
-  expect((await bandRows(ui))[0]).toBe('tok-speed: tok/s: 0.0 [opus-5.5] · run: 1m02s · in: 7.0K · out: 1.1K')
+  expect((await bandRows(ui))[0]).toBe(`${slot('done')}tok/s: 0.0 [opus-5.5] · run: 1m02s · in: 7.0K · out: 1.1K`)
   expect(t.writes).toEqual([{ key: 'run:session-a', value: record(62_000, 7_000, 1_100, 1_002_000) }])
 })
 
@@ -286,7 +286,7 @@ test('a write that fails changes no figure', async ($, on) => {
   await t.clock.settle()
 
   expect(t.writes).toEqual([])
-  expect((await bandRows(ui))[0]).toBe('tok-speed: tok/s: 0.0 [opus-5.5] · run: 2s · in: 1.0K · out: 300')
+  expect((await bandRows(ui))[0]).toBe(`${slot('done')}tok/s: 0.0 [opus-5.5] · run: 2s · in: 1.0K · out: 300`)
 })
 
 test('a detach that comes with the end leaves the band, so the totals are still written', async ($, on) => {
@@ -411,7 +411,7 @@ test('a session id that cannot be read leaves every row standing', async ($, on)
   await t.clock.advance(2_000)
 
   expect(await bandRows(ui)).toEqual([
-    'tok-speed: tok/s: 0.0 [opus-5.5] · run: 2s · in: 1.0K · out: 300',
+    `${slot('think')}tok/s: 0.0 [opus-5.5] · run: 2s · in: 1.0K · out: 300`,
     '  scout-a [opus-5.5] 0.0 · 2s',
   ])
 })
@@ -433,6 +433,6 @@ test('after a reload mid-turn nothing is written until the next turn adds the st
   await t.clock.advance(1_000)
   await $.turn.complete(done())
   await t.clock.settle()
-  expect((await bandRows(ui))[0]).toBe('tok-speed: tok/s: 0.0 [opus-5.5] · run: 10m03s · in: 52K · out: 2.6K')
+  expect((await bandRows(ui))[0]).toBe(`${slot('done')}tok/s: 0.0 [opus-5.5] · run: 10m03s · in: 52K · out: 2.6K`)
   expect(t.writes).toEqual([{ key: 'run:session-a', value: record(603_000, 52_000, 2_600, 1_003_000) }])
 })

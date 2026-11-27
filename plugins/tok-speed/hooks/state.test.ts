@@ -1,7 +1,8 @@
 import { expect, test } from 'claude-code/testing'
+import { openPermit, turnEnded, turnStarted } from './agent-status.ts'
 import { rowText } from './readout.ts'
 import { start } from './run-clock.ts'
-import { ensure, MAIN, newState, readout } from './state.ts'
+import { ensure, MAIN, newState, readout, startOver } from './state.ts'
 
 // A state with a main figure and one named subagent shown.
 const shown = () => {
@@ -32,4 +33,36 @@ test('a subagent whose start was never timed shows its figure without a time', (
   const s = shown()
   s.now = 79_000
   expect(rowText(readout(s).agents[0]!)).toBe('scout-a 75.0')
+})
+
+test('a status with no main figure yet makes a main row of its own', () => {
+  const s = newState()
+  expect(readout(s).main).toBeUndefined()
+  turnStarted(s.status)
+  expect(rowText(readout(s).main!)).toBe('think')
+  s.mainTps = '75.0'
+  expect(rowText(readout(s).main!)).toBe('think · tok/s: 75.0 · in: 0 · out: 0')
+})
+
+test('agents n counts the subagent rows shown, through the same filter as the rows', () => {
+  const s = shown()
+  turnStarted(s.status)
+  turnEnded(s.status, 'answer')
+  // A second agent running with no figure yet, and a third not named: neither has a row.
+  ensure(s, 'b').label = 'scout-b'
+  s.running.add('b')
+  Object.assign(ensure(s, 'c'), { tps: 75 })
+  s.running.add('c')
+  const r = readout(s)
+  expect(r.agents.length).toBe(1)
+  expect(rowText(r.main!)).toBe('agents 1 · tok/s: 75.0 · in: 0 · out: 0')
+})
+
+test('a new session drops the status with the figures', () => {
+  const s = newState()
+  turnStarted(s.status)
+  openPermit(s.status, 'Bash')
+  s.mainTps = '75.0'
+  startOver(s, 5_000)
+  expect(readout(s).main).toBeUndefined()
 })

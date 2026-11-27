@@ -1,8 +1,10 @@
-// The engine beneath tok-speed for the run tests: a clock that moves only when a test moves it,
-// requests that take no time, waits on the person, agents, surfaces, a session id and a store, all
-// scripted from the test. What is timed is turns and waits, spaced out by moving the clock.
-import type { AgentInfo, On, RenderSurface, SessionEndReason, TurnCompleteInput, TurnStepChunk, TurnStepInput, TurnStepResult } from 'claude-code'
+// The engine beneath tok-speed for the run and status tests: a clock that moves only when a test
+// moves it, requests that take no time, waits on the person, agents, surfaces, a session id, a store,
+// the classic events and compactions, all scripted from the test. What is timed is turns and waits,
+// spaced out by moving the clock.
+import type { AgentInfo, On, RenderSurface, SessionEndReason, TurnCompleteInput, TurnStepChunk, TurnStepInput, TurnStepResult, TurnStepStopChunk } from 'claude-code'
 import { type Engine, mock } from 'claude-code/testing'
+import { SLOT } from './agent-status.ts'
 
 const usage = { input_tokens: 1000, output_tokens: 300, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, model: 'claude-opus-5-5' }
 
@@ -21,6 +23,13 @@ export interface EngineOptions {
 
 // Each tool call's wait on the person, in call order; `fail` ends it with an error, as a dismissal.
 export type Answer = { ms: number; fail?: boolean }
+
+// What one request streams: the tools its response calls, and why it stops (`tool_use` when it
+// calls any, else `end_turn`).
+export type Step = { tools?: string[]; stop?: TurnStepStopChunk['stopReason'] }
+
+// The classic events tok-speed listens to, each answered at the bottom of its chain.
+const CLASSIC = ['PermissionRequest', 'PostToolUse', 'PostToolUseFailure', 'PermissionDenied', 'Stop', 'Elicitation', 'ElicitationResult'] as const
 
 export const beneath = (on: On, sleep: (ms: number) => Promise<void>, opts: EngineOptions) => {
   const t = {
@@ -45,6 +54,16 @@ export const beneath = (on: On, sleep: (ms: number) => Promise<void>, opts: Engi
     setMs: 0,
     // Redraws of the band asked for.
     draws: 0,
+    // The requests to come, in order; a plain answer once they run out.
+    steps: [] as Step[],
+    // What the bottom answers each classic event (`{}` unless set), and whether it throws instead.
+    classic: {} as Partial<Record<(typeof CLASSIC)[number], object>>,
+    classicFails: false,
+    // While set, the bottom holds every classic event until it settles, as a slow hook beneath would.
+    classicHold: undefined as Promise<void> | undefined,
+    // How long a compaction takes beneath, and whether it throws.
+    compactMs: 0,
+    compactFails: false,
   }
   on('agent.list', async () => {
     t.lists++
@@ -94,9 +113,22 @@ export const beneath = (on: On, sleep: (ms: number) => Promise<void>, opts: Engi
     return { text: '' }
   })
   on('turn.step', async function* (_$, e): AsyncGenerator<TurnStepChunk, TurnStepResult> {
+    const { tools = [], stop = tools.length ? 'tool_use' : 'end_turn' } = t.steps.shift() ?? {}
     yield { kind: 'text', index: 0, text: 'abcd' }
-    yield { kind: 'stop', stopReason: 'end_turn', usage }
-    return { turnId: e.turnId, index: 0, answer: 'abcd', toolUses: [], stopReason: 'end_turn', usage }
+    for (const [i, name] of tools.entries()) yield { kind: 'tool', index: i + 1, id: `toolu_${i}`, name }
+    yield { kind: 'stop', stopReason: stop, usage }
+    return { turnId: e.turnId, index: 0, answer: 'abcd', toolUses: tools.map(name => ({ name, input: {} })), stopReason: stop, usage }
+  })
+  for (const name of CLASSIC)
+    on(`classic.${name}`, async () => {
+      if (t.classicHold) await t.classicHold
+      if (t.classicFails) throw new Error(`${name} failed beneath`)
+      return (t.classic[name] ?? {}) as never
+    })
+  on('session.compact', async (_$, e) => {
+    if (t.compactMs) await sleep(t.compactMs)
+    if (t.compactFails) throw new Error('compaction failed')
+    return { messages: e.messages } as never
   })
   on('tool.call', async () => {
     const a = t.answers.shift() ?? { ms: 0 }
@@ -158,6 +190,16 @@ export const mountBand = ($: Engine, surface: 'terminal' | 'desktop' = 'terminal
 type Drawing = Awaited<ReturnType<typeof mountBand>>
 export const bandRows = async (ui: Pick<Drawing, 'findAll'>) =>
   (await ui.findAll({ type: 'Text' })).filter(t => t.props.wrap === 'truncate-end').map(t => t.text)
+
+// The status at the head of a status line or a band row, and the readout without it. The main row
+// is `<status> · tok/s: …` (padded to its slot on the band), or the status alone before main's
+// first figure, then ` │ ` and the subagent rows on the status line.
+const LEAD = /^([^·│]+?)\s*· (?=tok\/s: )/
+const ALONE = /^(ask|plan|mcp|permit \S+|error|compact|think|agents \d+|bg \d+|stopped|done)\s*(?: │ |$)/
+export const head = (line?: string) => (line === undefined ? undefined : (LEAD.exec(line) ?? ALONE.exec(line))?.[1])
+export const figures = (line?: string) => (line === undefined ? undefined : line.replace(LEAD, '').replace(ALONE, '') || undefined)
+// How a band's main row begins with this status: the word padded to its slot, then the separator.
+export const slot = (word: string) => `${word.padEnd(SLOT)} · `
 
 // The run figure in a main row or on the status line, and a subagent's own time: the last field of its row.
 export const runOf = (line?: string) => / · run: (\S+) · /.exec(line ?? '')?.[1]

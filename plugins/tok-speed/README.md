@@ -1,6 +1,6 @@
 # tok-speed
 
-Shows how fast the model is answering in Claude Code: one log line per main-loop model request in the transcript, plus a readout above the prompt with the latest tok/s, the model and effort that produced it, how long agents have run this session, and each running subagent's speed and run time. A host that draws no band above the prompt (`claude -p`, the SDK) gets the same readout as one plain status line.
+Shows how fast the model is answering in Claude Code: one log line per main-loop model request in the transcript, plus a readout above the prompt with what the main agent is doing or waiting for, the latest tok/s, the model and effort that produced it, how long agents have run this session, and each running subagent's speed and run time. A host that draws no band above the prompt (`claude -p`, the SDK) gets the same readout as one plain status line.
 
 ## Install
 
@@ -31,10 +31,10 @@ Requires a Claude Code build with function hooks (`hooks.json` `modules`), the `
 **Readout** — in the terminal and the desktop app, drawn in the band above the prompt:
 
 ```text
-tok-speed: tok/s: 84.9 [opus-5.5(high)] · run: 1h12m · in: 1.5M · out: 13K
+think        · tok/s: 84.9 [opus-5.5(high)] · run: 1h12m · in: 1.5M · out: 13K
 ```
 
-The model name is drawn in the theme's `ide` color (blue), the effort in `inactive` (gray) and the rest in `warning`, the yellow of the status line. All three are theme keys, so they follow a light or dark theme.
+The row leads with the [status](#status), in its own color. The model name is drawn in the theme's `ide` color (blue), the effort in `inactive` (gray) and the rest in `warning`, the yellow of the status line. All of them are theme keys, so they follow a light or dark theme.
 
 While a response streams it shows a live estimate (`~72 (live) [opus-5.5(high)]`, from streamed characters at ~4 chars/token); the API's exact figure replaces it when the request ends. `in`/`out` are session totals of the main loop. The `[…]` tag names the model and effort of the request that produced the figure beside it (see [Model tag](#model-tag)).
 
@@ -43,17 +43,17 @@ While a response streams it shows a live estimate (`~72 (live) [opus-5.5(high)]`
 **Subagents** — each running subagent gets a row of its own under the main one, `<label> [<model>(<effort>)] <tok/s> · <run>`, with its own live estimate and exact figure, and how long its current run has gone (from zero at each new run):
 
 ```text
-tok-speed: tok/s: 84.9 [opus-5.5(high)] · run: 1h12m · in: 1.5M · out: 13K
+agents 2     · tok/s: 84.9 [opus-5.5(high)] · run: 1h12m · in: 1.5M · out: 13K
   scout-auth [haiku-5.5] 61.2 · 2m05s
   review-pr [sonnet-5.5(medium)] ~72 (live) · 40s
 ```
 
 The label is the Agent call's `description` (whitespace folded to one line, cut to 20 characters with `…`; the agent type when the description is empty; `-<last 4 of id>` added when two running agents share one). A row appears with the agent's first figure and leaves when its run ends. With no subagent running the band holds the main row alone.
 
-**Without a band** — `claude -p`, the SDK, or a session where no attached surface draws the band: the readout goes to the status line as one plain line, the main readout and each subagent apart by `│`, since `·` parts the fields inside each. The line changes only with the figures: `run` does not tick there.
+**Without a band** — `claude -p`, the SDK, or a session where no attached surface draws the band: the readout goes to the status line as one plain line, the main readout and each subagent apart by `│`, since `·` parts the fields inside each. The status comes first, unpadded. The line changes only with the figures and the status, at least twice per request: `run` does not tick there.
 
 ```text
-tok/s: 84.9 [opus-5.5(high)] · run: 1h12m · in: 1.5M · out: 13K │ scout-auth [haiku-5.5] 61.2 · 2m05s │ review-pr [sonnet-5.5(medium)] ~72 (live) · 40s
+agents 2 · tok/s: 84.9 [opus-5.5(high)] · run: 1h12m · in: 1.5M · out: 13K │ scout-auth [haiku-5.5] 61.2 · 2m05s │ review-pr [sonnet-5.5(medium)] ~72 (live) · 40s
 ```
 
 When a subagent run ends, one dim summary line goes to the main transcript (no per-request lines for subagents):
@@ -68,6 +68,32 @@ agent scout-auth  reqs: 7  in: 310K  out: 4.2K  t: 58.3s  tok/s: 72.0/s
 | `in` / `out` | Totals of those requests, as above |
 | `t` | Wall-clock length of the run (tool time included) |
 | `tok/s` | Σ`out` / Σ request duration |
+
+### Status
+
+The main row leads with one word for what the main agent is doing or waiting for. On the band it takes the place of `tok-speed: `, in a slot 12 cells wide, so `tok/s` and the fields after it stand still as the word changes. On the status line it comes first, unpadded. When several hold at once, the highest in the table shows.
+
+| # | Word | Means | Group | Theme key |
+|---|---|---|---|---|
+| 1 | `ask` | A question (`AskUserQuestion`) of any loop waits on you | needs you | `permission`, inverse |
+| 2 | `plan` | A plan approval (`ExitPlanMode`) of any loop waits on you | needs you | `permission`, inverse |
+| 3 | `mcp` | An MCP server's form (an elicitation) of any loop waits on you | needs you | `permission`, inverse |
+| 4 | `permit <Tool>` | A permission dialog of any loop waits on you: main's first, then the one open longest | needs you | `permission`, inverse |
+| 5 | `error` | Main's last turn ended in an error or a refusal | done | `error` |
+| 6 | `compact` | Main's conversation is compacting | working | `claude` |
+| 7 | `think` | Main's request is out and the model is answering | working | `claude` |
+| 8 | `<Tool>` or `agents n` | The tools main's last response called are running, named by the first; `agents n` when that response called `Agent` and subagent rows show | working, or waiting on work handed off | `claude` or `merged` |
+| 9 | `agents n` | `n` subagent rows show | waiting on work handed off | `merged` |
+| 10 | `bg n` | `n` background shells, monitors and the like were still running when main's turn stopped | waiting on work handed off | `merged` |
+| 11 | `stopped` | You stopped main's last turn: Esc, or No at its permission dialog | done | `inactive` |
+| 12 | `done` | Main's last turn answered | done | `success` |
+
+- What needs you is drawn inverse, the word on a `permission` background, so it stands out of the yellow row.
+- A word longer than the slot is cut to 11 characters and `…` (`permit pick…`). An MCP tool reads by its last part: `mcp__lab__pick_color` shows as `pick_color`. Only a tool's name shows, never its input, command or path.
+- Before main's first turn, and after `/clear` until the next one, only what waits on you and `compact` show: no old outcome and no subagent count. Until main's first figure, the main row is the status alone.
+- In the terminal (checked on 2.1.332), an open permission dialog, MCP form, question or plan approval takes the place of the prompt and of the band above it. So the band never shows what needs you while it is open: `ask` and `plan` show for a moment as the dialog opens or closes, `mcp` does not show, and `permit <Tool>` shows only after you approve, until the tool ends. The desktop app and hosts without the band were not checked with a dialog open.
+- The color only helps a glance: every status has a word of its own. Under an ANSI theme `claude` and `error` share a red; under a daltonized one `permission` is close to the model's blue.
+- Subagent rows carry no status of their own.
 
 ### Model tag
 
@@ -112,7 +138,15 @@ Transcript log lines carry no tag.
 - Dim lines are transcript-only, never sent to the model. SDK hosts receive them as `ui_log` / `ui_status` messages; a plain `claude -p` run has no status row and keeps the status text in its debug log (`kept here: …`).
 - What `run` leaves in: waits on a permission dialog or an MCP elicitation, and time the machine sleeps while an agent has a turn going.
 - What `run` leaves out: teammates, ids `$.agent.list()` does not name, and background shells. A new background agent counts from its first figure, when it is first named. A clock read that fails can only leave time out, never add any.
-- An agent the engine stops without its end reaching tok-speed stops counting when the main turn ends, and on the band also within a minute while main is idle or waits on you.
+- An agent the engine stops without its end reaching tok-speed stops counting when the main turn ends, and on the band also within a minute while main is idle or waits on you. A dialog or a form it left open goes with it.
+- The status listens to classic events with no matcher (`PermissionRequest`, `PostToolUse`, `PostToolUseFailure`, `PermissionDenied`, `Stop`, `Elicitation`, `ElicitationResult`) and to `session.compact`. They only look, so a Bash still goes to the background with ctrl+b and streams its output; with nothing open, a tool's end costs no host call. Every wait on you shown also closes at its loop's next request, at its turn's end, once its agent is found gone, or at `/clear`, so none stays standing. A dialog or a form that the hooks beneath let through only after its loop ended, or after a `/clear`, does not show.
+- Status limits:
+  - After you approve a dialog, `permit <Tool>` stays until the tool ends: the only signal of the approval itself is a hook on the tool call, which would keep a Bash from going to the background. In the terminal this is the only time it shows (see [Status](#status)).
+  - The dialogs of one loop are tracked as one. If two of them were open at once, the first tool's end would close `permit` while the second still waits. Parallel Bash calls were seen to ask one after another.
+  - `bg n` is counted when main's turn stops; a turn ended by Esc or No has no stop, so `bg` does not show after it.
+  - An `Agent` call runs in the background, so `agents n` usually shows once main has finished its turn, and `done` can show for a moment first, until the subagent's first figure gives it a row.
+  - Choosing No at a permission dialog ends the turn as an answer; the row shows `stopped`, since the dialog was still open as the turn ended.
+  - A server tool (an advisor, a web search) runs inside the request, while the row shows `think`.
 
 ## Layout
 
@@ -126,6 +160,10 @@ plugins/tok-speed/
 │   ├── register.test.ts    # claude plugin test plugins/tok-speed
 │   ├── register-run.test.ts      # run time: turns, waits, the ticker, agents that ended unheard
 │   ├── register-session.test.ts  # /clear, resume, the store, a reload
+│   ├── register-status.test.ts   # the status through the real hooks: each word, each close, pass-through
+│   ├── status-hooks.ts     # permission, tool end, stop, MCP form and compaction hooks that feed the status
+│   ├── agent-status.ts     # the status: what main does or waits for, and which word shows (no host calls)
+│   ├── agent-status.test.ts
 │   ├── run-test-rig.ts     # the scripted engine the run tests drive
 │   ├── readout-upkeep.ts   # clock reads, drawing, the one-second ticker, ending stuck agent turns
 │   ├── session-totals.ts   # loading and writing the session's run and token totals
@@ -135,7 +173,7 @@ plugins/tok-speed/
 │   ├── run-record.ts       # the stored record and which records to trim (no host calls)
 │   ├── run-record.test.ts
 │   ├── state.test.ts
-│   ├── readout.ts          # the readout as model / effort / text spans, and its one-line form
+│   ├── readout.ts          # the readout as status / model / effort / text spans, and its one-line form
 │   ├── readout.test.ts
 │   ├── band.tsx            # the colored rows drawn above the prompt
 │   ├── band.test.tsx

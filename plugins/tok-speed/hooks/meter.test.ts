@@ -82,7 +82,7 @@ test('stop figure is exact over the whole request, with time to first token', as
   const { clock, stream } = script()
   const { ev, stops, events } = record()
   await drain(meter(stream(), clock, ev))
-  expect(stops).toEqual([{ sentAt: 0, endAt: 4000, firstAt: 1000, usage: { inTok: 86000, outTok: 300, tps: 75, model: 'claude-opus-5-5' } }])
+  expect(stops).toEqual([{ sentAt: 0, endAt: 4000, firstAt: 1000, stopReason: 'end_turn', usage: { inTok: 86000, outTok: 300, tps: 75, model: 'claude-opus-5-5' } }])
   expect(events.filter(e => e === 'end').length).toBe(1)
   expect(events.at(-1)).toBe('end')
 })
@@ -162,4 +162,29 @@ test('sent comes before the first chunk is asked for, so a request that fails at
   expect(failed).toBe(true)
   expect(events).toEqual(['sent', 'end'])
   expect(marks).toEqual([['sent', 500]])
+})
+
+test('each tool chunk reports its name in stream order, and the stop its reason, chunks untouched', async () => {
+  let now = 0
+  const chunks: TurnStepChunk[] = [
+    { kind: 'text', index: 0, text: 'abcd' },
+    { kind: 'tool', index: 1, id: 'toolu_1', name: 'Bash' },
+    { kind: 'input', index: 1, json: '{}' } as TurnStepChunk,
+    { kind: 'tool', index: 2, id: 'toolu_2', name: 'mcp__lab__ping' },
+    { kind: 'stop', stopReason: 'tool_use', usage },
+  ]
+  async function* stream(): AsyncGenerator<TurnStepChunk, TurnStepResult> {
+    for (const c of chunks) {
+      now += 100
+      yield c
+    }
+    return { ...result, stopReason: 'tool_use' }
+  }
+  const tools: string[] = []
+  const { ev, stops, events } = record()
+  const out = await drain(meter(stream(), async () => now, { ...ev, tool: name => { events.push('tool'); tools.push(name) } }))
+  expect(out.seen.every((c, i) => c === chunks[i])).toBe(true)
+  expect(tools).toEqual(['Bash', 'mcp__lab__ping'])
+  expect(events).toEqual(['sent', 'tool', 'tool', 'stop', 'end'])
+  expect(stops[0]?.stopReason).toBe('tool_use')
 })

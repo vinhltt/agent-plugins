@@ -1,6 +1,6 @@
 import type { AgentStatus, On } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
-import { agent, agentRun, ask, bandRows, beneath, done, end, main, mountBand, request, rig, run, runOf, sub } from './run-test-rig.ts'
+import { agent, agentRun, ask, bandRows, beneath, done, end, figures, head, main, mountBand, request, rig, run, runOf, sub } from './run-test-rig.ts'
 
 // How long agents ran, as the run figure and the subagent rows show it.
 
@@ -217,7 +217,8 @@ test('a clock that rejects blocks no turn, and the figures come back with the re
   expect((await $.turn.complete(done('a'))).text).toBe('')
   expect((await $.turn.complete(done())).text).toBe('')
   // Both ended at the last time read.
-  expect(t.statuses.at(-1)).toBe('tok/s: 0.0 [opus-5.5] · run: 3s · in: 1.0K · out: 300')
+  expect(head(t.statuses.at(-1))).toBe('done')
+  expect(figures(t.statuses.at(-1))).toBe('tok/s: 0.0 [opus-5.5] · run: 3s · in: 1.0K · out: 300')
 })
 
 test('an answered question returns what the tool returned, a failed one fails on, and the clock runs again after both', async ($, on) => {
@@ -265,23 +266,28 @@ test('an agent no list names, or a teammate, adds nothing', async ($, on) => {
   expect(run(t.statuses)).toBe('2s')
 })
 
-test('with no band, the status line changes where it did before, and once more as the main turn ends', async ($, on) => {
+test('with no band, the status line changes with the figures and the status, and once more as the main turn ends', async ($, on) => {
   const t = rig(on)
 
   await $.turn.start(main())
   await request($)
-  expect(t.statuses.length).toBe(1)
+  // The request going out, then its figure.
+  expect(t.statuses.map(head)).toEqual(['think', 'think'])
+  expect(figures(t.statuses[0])).toBeUndefined()
   await t.clock.advance(2_000)
   t.answers.push({ ms: 3_600_000 })
   const question = ask($, 'AskUserQuestion')
   await t.clock.settle()
+  expect(head(t.statuses.at(-1))).toBe('ask')
   await t.clock.advance(3_600_000)
   await question
-  expect(t.statuses.length).toBe(1)              // a question sends nothing
+  // The question shows while it waits and goes with the answer; the hour is not run time.
+  expect(t.statuses.map(head)).toEqual(['think', 'think', 'ask', 'think'])
+  expect(t.statuses.slice(1).map(runOf)).toEqual(['0s', '2s', '2s'])
   await t.clock.advance(1_000)
   await $.turn.complete(done())
 
-  expect(t.statuses.length).toBe(2)
+  expect(t.statuses.map(head)).toEqual(['think', 'think', 'ask', 'think', 'done'])
   expect(run(t.statuses)).toBe('3s')
 })
 
@@ -304,7 +310,8 @@ test('on the band the run moves each second while a loop is busy, and the ticker
   const periods = t.ticker.periods
   await t.clock.advance(10_000)
   expect(t.ticker.periods).toBe(periods)         // no period asked while idle
-  expect(t.draws - draws).toBe(3)
+  expect(t.draws - draws).toBe(4)                // and one as the turn's end turns the status to done
+  expect(head((await bandRows(ui))[0])).toBe('done')
   expect(runOf((await bandRows(ui))[0])).toBe('3s')
 })
 
@@ -357,7 +364,9 @@ test('with no band there is no ticker', async ($, on) => {
   await t.clock.advance(5_000)
 
   expect(t.ticker.periods).toBe(0)
-  expect(t.statuses.length).toBe(1)
+  // The request going out and its figure; nothing each second.
+  expect(t.statuses.map(head)).toEqual(['think', 'think'])
+  expect(t.statuses.length).toBe(2)
 })
 
 test('the band leaving mid-run ends the ticker', async ($, on) => {

@@ -1,5 +1,6 @@
 import type { AgentInfo, On, RenderSurface, TurnStepChunk, TurnStepInput, TurnStepResult, TurnUsage } from 'claude-code'
 import { type Engine, expect, mock, test } from 'claude-code/testing'
+import { figures, head, slot } from './run-test-rig.ts'
 
 const usage = { input_tokens: 1000, output_tokens: 300, cache_creation_input_tokens: 0, cache_read_input_tokens: 85000, model: 'claude-opus-5-5' }
 
@@ -100,7 +101,7 @@ test('logs one omp-style line per main-loop request, tok/s over the whole reques
   expect(logs.length).toBe(1)
   expect(logs[0]).toMatch(/Δ 4\.0s {2}in: 86K {2}out: 300 {2}t: 4\.0s {2}ttft: 1\.0s {2}tok\/s: 75\.0\/s$/)
   expect(statuses.some(s => s?.includes('(live)'))).toBe(true)
-  expect(statuses.at(-1)).toBe('tok/s: 75.0 [opus-5.5] · run: 4s · in: 86K · out: 300')
+  expect(figures(statuses.at(-1))).toBe('tok/s: 75.0 [opus-5.5] · run: 4s · in: 86K · out: 300')
 })
 
 test('a stop chunk without usage after live samples falls back to the last exact figure', async ($, on) => {
@@ -113,7 +114,7 @@ test('a stop chunk without usage after live samples falls back to the last exact
 
   expect(logs.length).toBe(1)
   expect(statuses.slice(before).some(s => s?.includes('(live)'))).toBe(true)
-  expect(statuses.at(-1)).toBe('tok/s: 75.0 [opus-5.5] · run: 8s · in: 86K · out: 300')
+  expect(figures(statuses.at(-1))).toBe('tok/s: 75.0 [opus-5.5] · run: 8s · in: 86K · out: 300')
 })
 
 test('a listed subagent shows as a segment, with no per-request log line', async ($, on) => {
@@ -194,7 +195,7 @@ test('a subagent stop does not overwrite the main live estimate', async ($, on) 
   await drain($.turn.step(step('agent-1')))
   await settle()
 
-  expect(statuses.at(-1)).toMatch(/^tok\/s: ~\d+ \(live\) \[opus-5\.5\] · run: 6s · in: 0 · out: 0 │ scout-auth \[opus-5\.5\] 75\.0 · 4s$/)
+  expect(figures(statuses.at(-1))).toMatch(/^tok\/s: ~\d+ \(live\) \[opus-5\.5\] · run: 6s · in: 0 · out: 0 │ scout-auth \[opus-5\.5\] 75\.0 · 4s$/)
   await drain(main)
 })
 
@@ -207,12 +208,12 @@ test('turn.complete removes the segment and logs one summary line for the run', 
   await drain($.turn.step(step('agent-1')))
   await drain($.turn.step(step('agent-1')))
   await settle()
-  expect(statuses.at(-1)).toBe('tok/s: 75.0 [opus-5.5] · run: 12s · in: 86K · out: 300 │ scout-auth [opus-5.5] 75.0 · 8s')
+  expect(figures(statuses.at(-1))).toBe('tok/s: 75.0 [opus-5.5] · run: 12s · in: 86K · out: 300 │ scout-auth [opus-5.5] 75.0 · 8s')
 
   await $.turn.complete(complete('agent-1'))
 
   expect(logs.at(-1)).toBe('agent scout-auth  reqs: 2  in: 172K  out: 600  t: 9.5s  tok/s: 75.0/s')
-  expect(statuses.at(-1)).toBe('tok/s: 75.0 [opus-5.5] · run: 12s · in: 86K · out: 300')
+  expect(figures(statuses.at(-1))).toBe('tok/s: 75.0 [opus-5.5] · run: 12s · in: 86K · out: 300')
   expect(statuses.at(-1)).not.toContain('│')
 })
 
@@ -345,13 +346,13 @@ test('a new model shows only with its own figure, never beside the previous one'
   await advance(main, 5)                        // sent, but before its first live sample
   await drain($.turn.step(step('agent-1', 'claude-haiku-5-5')))
   await settle()
-  expect(statuses.at(-1)).toBe('tok/s: 75.0 [opus-5.5] · run: 9s · in: 86K · out: 300 │ scout-auth [haiku-5.5] 75.0 · 4s')
+  expect(figures(statuses.at(-1))).toBe('tok/s: 75.0 [opus-5.5] · run: 9s · in: 86K · out: 300 │ scout-auth [haiku-5.5] 75.0 · 4s')
 
   await advance(main, 15)                       // past the first live sample
-  expect(statuses.at(-1)).toMatch(/^tok\/s: ~\d+ \(live\) \[sonnet-5\.5\] · /)
+  expect(figures(statuses.at(-1))).toMatch(/^tok\/s: ~\d+ \(live\) \[sonnet-5\.5\] · /)
   await drain(main)
   // One shared clock: the second main request also spans the subagent's 4s, so 300 tokens over 8s.
-  expect(statuses.at(-1)).toBe('tok/s: 37.5 [sonnet-5.5] · run: 12s · in: 172K · out: 600 │ scout-auth [haiku-5.5] 75.0 · 6s')
+  expect(figures(statuses.at(-1))).toBe('tok/s: 37.5 [sonnet-5.5] · run: 12s · in: 172K · out: 600 │ scout-auth [haiku-5.5] 75.0 · 6s')
 })
 
 test('the live estimate is tagged with the model named, the exact figure with the model that answered', async ($, on) => {
@@ -360,8 +361,8 @@ test('the live estimate is tagged with the model named, the exact figure with th
 
   await drain($.turn.step(step(undefined, 'claude-sonnet-5-5')))
 
-  expect(statuses.some(s => /^tok\/s: ~\d+ \(live\) \[sonnet-5\.5\] · /.test(s ?? ''))).toBe(true)
-  expect(statuses.at(-1)).toBe('tok/s: 75.0 [haiku-5.5] · run: 4s · in: 86K · out: 300')
+  expect(statuses.some(s => /^tok\/s: ~\d+ \(live\) \[sonnet-5\.5\] · /.test(figures(s) ?? ''))).toBe(true)
+  expect(figures(statuses.at(-1))).toBe('tok/s: 75.0 [haiku-5.5] · run: 4s · in: 86K · out: 300')
 })
 
 test('a main request that fails mid-stream restores the last figure together with its model', async ($, on) => {
@@ -379,7 +380,7 @@ test('a main request that fails mid-stream restores the last figure together wit
 
   expect(failed).toBe(true)
   expect(statuses.slice(before).some(s => s?.includes('(live) [sonnet-5.5]'))).toBe(true)
-  expect(statuses.at(-1)).toBe('tok/s: 75.0 [opus-5.5] · run: 6s · in: 86K · out: 300')
+  expect(figures(statuses.at(-1))).toBe('tok/s: 75.0 [opus-5.5] · run: 6s · in: 86K · out: 300')
 })
 
 test('a subagent request on another model that fails mid-stream keeps the earlier figure and its model', async ($, on) => {
@@ -409,7 +410,7 @@ test('a subagent segment carries its own model, apart from the main one', async 
   await drain($.turn.step(step('agent-1', 'claude-haiku-5-5')))
   await settle()
 
-  expect(statuses.at(-1)).toBe('tok/s: 75.0 [opus-5.5] · run: 8s · in: 86K · out: 300 │ scout-auth [haiku-5.5] 75.0 · 4s')
+  expect(figures(statuses.at(-1))).toBe('tok/s: 75.0 [opus-5.5] · run: 8s · in: 86K · out: 300 │ scout-auth [haiku-5.5] 75.0 · 4s')
 })
 
 test('a subagent figure, like the main one, is tagged with the model that answered', async ($, on) => {
@@ -431,7 +432,7 @@ test('a stop chunk that names no model keeps the model the request named', async
   await drain($.turn.step(step('agent-1', 'claude-haiku-5-5')))
   await settle()
 
-  expect(statuses.at(-1)).toBe('tok/s: 75.0 [sonnet-5.5] · run: 8s · in: 86K · out: 300 │ scout-auth [haiku-5.5] 75.0 · 4s')
+  expect(figures(statuses.at(-1))).toBe('tok/s: 75.0 [sonnet-5.5] · run: 8s · in: 86K · out: 300 │ scout-auth [haiku-5.5] 75.0 · 4s')
 })
 
 test('a figure carries the effort its request asked for, live and exact', async ($, on) => {
@@ -440,8 +441,8 @@ test('a figure carries the effort its request asked for, live and exact', async 
 
   await drain($.turn.step(step(undefined, 'claude-opus-5-5', 'high')))
 
-  expect(statuses.some(s => /^tok\/s: ~\d+ \(live\) \[opus-5\.5\(high\)\] · /.test(s ?? ''))).toBe(true)
-  expect(statuses.at(-1)).toBe('tok/s: 75.0 [opus-5.5(high)] · run: 4s · in: 86K · out: 300')
+  expect(statuses.some(s => /^tok\/s: ~\d+ \(live\) \[opus-5\.5\(high\)\] · /.test(figures(s) ?? ''))).toBe(true)
+  expect(figures(statuses.at(-1))).toBe('tok/s: 75.0 [opus-5.5(high)] · run: 4s · in: 86K · out: 300')
 })
 
 test('an effort given as a token budget is shortened', async ($, on) => {
@@ -450,7 +451,7 @@ test('an effort given as a token budget is shortened', async ($, on) => {
 
   await drain($.turn.step(step(undefined, 'claude-opus-5-5', 32000)))
 
-  expect(statuses.at(-1)).toBe('tok/s: 75.0 [opus-5.5(32K)] · run: 4s · in: 86K · out: 300')
+  expect(figures(statuses.at(-1))).toBe('tok/s: 75.0 [opus-5.5(32K)] · run: 4s · in: 86K · out: 300')
 })
 
 test('an exact figure answered by another model than the one named drops the effort', async ($, on) => {
@@ -459,8 +460,8 @@ test('an exact figure answered by another model than the one named drops the eff
 
   await drain($.turn.step(step(undefined, 'claude-sonnet-5-5', 'high')))
 
-  expect(statuses.some(s => /^tok\/s: ~\d+ \(live\) \[sonnet-5\.5\(high\)\] · /.test(s ?? ''))).toBe(true)
-  expect(statuses.at(-1)).toBe('tok/s: 75.0 [haiku-5.5] · run: 4s · in: 86K · out: 300')
+  expect(statuses.some(s => /^tok\/s: ~\d+ \(live\) \[sonnet-5\.5\(high\)\] · /.test(figures(s) ?? ''))).toBe(true)
+  expect(figures(statuses.at(-1))).toBe('tok/s: 75.0 [haiku-5.5] · run: 4s · in: 86K · out: 300')
 })
 
 test('a stop chunk that names no model keeps the effort the request named', async ($, on) => {
@@ -469,7 +470,7 @@ test('a stop chunk that names no model keeps the effort the request named', asyn
 
   await drain($.turn.step(step(undefined, 'claude-sonnet-5-5', 'high')))
 
-  expect(statuses.at(-1)).toBe('tok/s: 75.0 [sonnet-5.5(high)] · run: 4s · in: 86K · out: 300')
+  expect(figures(statuses.at(-1))).toBe('tok/s: 75.0 [sonnet-5.5(high)] · run: 4s · in: 86K · out: 300')
 })
 
 test('a main request that fails mid-stream restores the last figure together with its effort', async ($, on) => {
@@ -487,7 +488,7 @@ test('a main request that fails mid-stream restores the last figure together wit
 
   expect(failed).toBe(true)
   expect(statuses.slice(before).some(s => s?.includes('(live) [sonnet-5.5(low)]'))).toBe(true)
-  expect(statuses.at(-1)).toBe('tok/s: 75.0 [opus-5.5(high)] · run: 6s · in: 86K · out: 300')
+  expect(figures(statuses.at(-1))).toBe('tok/s: 75.0 [opus-5.5(high)] · run: 6s · in: 86K · out: 300')
 })
 
 test('a subagent segment carries its own effort, apart from the main one', async ($, on) => {
@@ -498,7 +499,7 @@ test('a subagent segment carries its own effort, apart from the main one', async
   await drain($.turn.step(step('agent-1', 'claude-haiku-5-5', 'low')))
   await settle()
 
-  expect(statuses.at(-1)).toBe('tok/s: 75.0 [opus-5.5(high)] · run: 8s · in: 86K · out: 300 │ scout-auth [haiku-5.5(low)] 75.0 · 4s')
+  expect(figures(statuses.at(-1))).toBe('tok/s: 75.0 [opus-5.5(high)] · run: 8s · in: 86K · out: 300 │ scout-auth [haiku-5.5(low)] 75.0 · 4s')
 })
 
 test('a subagent effort change shows only with the figure of the request that asked for it', async ($, on) => {
@@ -511,13 +512,13 @@ test('a subagent effort change shows only with the figure of the request that as
   await advance(second, 5)                      // sent, but before its first live sample
   // A main request redraws the line meanwhile: the subagent still shows its earlier figure and effort.
   await drain($.turn.step(step()))
-  expect(statuses.at(-1)).toBe('tok/s: 75.0 [opus-5.5] · run: 7s · in: 86K · out: 300 │ scout-auth [opus-5.5(high)] 75.0 · 9s')
+  expect(figures(statuses.at(-1))).toBe('tok/s: 75.0 [opus-5.5] · run: 7s · in: 86K · out: 300 │ scout-auth [opus-5.5(high)] 75.0 · 9s')
 
   await advance(second, 15)                     // past the first live sample
   expect(statuses.at(-1)).toMatch(/ │ scout-auth \[opus-5\.5\(low\)\] ~\d+ \(live\) · 10s$/)
   await drain(second)
   // One shared clock: the second subagent request also spans the main request's 4s, so 300 tokens over 8s.
-  expect(statuses.at(-1)).toBe('tok/s: 75.0 [opus-5.5] · run: 9s · in: 86K · out: 300 │ scout-auth [opus-5.5(low)] 37.5 · 12s')
+  expect(figures(statuses.at(-1))).toBe('tok/s: 75.0 [opus-5.5] · run: 9s · in: 86K · out: 300 │ scout-auth [opus-5.5(low)] 37.5 · 12s')
 })
 
 // The band above the prompt, as the terminal raises it.
@@ -552,7 +553,7 @@ test('on a terminal the readout is drawn in the band: the main row, then a row p
   await settle()
 
   expect(await bandRows(ui)).toEqual([
-    'tok-speed: tok/s: 75.0 [opus-5.5(xhigh)] · run: 12s · in: 86K · out: 300',
+    `${slot('think')}tok/s: 75.0 [opus-5.5(xhigh)] · run: 12s · in: 86K · out: 300`,
     '  scout-auth [haiku-5.5(low)] 75.0 · 8s',
     '  review-pr [opus-5.5] 75.0 · 4s',
   ])
@@ -570,7 +571,7 @@ test('the desktop app draws the band too', async ($, on) => {
   await settle()
 
   expect(statuses).toEqual([undefined])
-  expect(await bandRows(ui)).toEqual(['tok-speed: tok/s: 75.0 [opus-5.5(high)] · run: 4s · in: 86K · out: 300'])
+  expect(await bandRows(ui)).toEqual([`${slot('think')}tok/s: 75.0 [opus-5.5(high)] · run: 4s · in: 86K · out: 300`])
 })
 
 test('a phone alone has no band, so the readout stays on the status line', async ($, on) => {
@@ -581,7 +582,7 @@ test('a phone alone has no band, so the readout stays on the status line', async
   await drain($.turn.step(step(undefined, 'claude-opus-5-5', 'high')))
   await settle()
 
-  expect(statuses.at(-1)).toBe('tok/s: 75.0 [opus-5.5(high)] · run: 4s · in: 86K · out: 300')
+  expect(figures(statuses.at(-1))).toBe('tok/s: 75.0 [opus-5.5(high)] · run: 4s · in: 86K · out: 300')
   expect(statuses).not.toContain(undefined)
 })
 
@@ -608,11 +609,11 @@ test('the band follows the live estimate without being mounted again', async ($,
   const main = $.turn.step(step(undefined, 'claude-opus-5-5', 'high'))
   await advance(main, 20)                       // past the first live sample
   await settle()
-  expect(await bandRows(ui)).toEqual([expect.stringMatching(/^tok-speed: tok\/s: ~\d+ \(live\) \[opus-5\.5\(high\)\] · /)])
+  expect(await bandRows(ui)).toEqual([expect.stringMatching(new RegExp(`^${slot('think')}tok/s: ~\\d+ \\(live\\) \\[opus-5\\.5\\(high\\)\\] · `))])
 
   await drain(main)
   await settle()
-  expect(await bandRows(ui)).toEqual(['tok-speed: tok/s: 75.0 [opus-5.5(high)] · run: 4s · in: 86K · out: 300'])
+  expect(await bandRows(ui)).toEqual([`${slot('think')}tok/s: 75.0 [opus-5.5(high)] · run: 4s · in: 86K · out: 300`])
 })
 
 test('a survey has the band to itself', async ($, on) => {
@@ -637,7 +638,18 @@ test('a collapsed band still gets the rows, for the engine to show when it opens
   expect((await bandRows(ui)).length).toBe(1)
 })
 
-test('with no figure yet the band is left as the hooks beneath draw it', async ($, on) => {
+test('with no status and no figure yet the band is left as the hooks beneath draw it', async ($, on) => {
+  fakeEngine(on, { surfaces: () => ['terminal'] })
+  capture(on)
+  on('ui.render', { component: 'AbovePrompt' }, ($$, e) => h($$.ui.resolve(e).Text, null, 'offer') as never)
+  await $.session.attach({ surface: 'terminal', clientId: 'terminal:default' })
+  await settle()
+
+  const ui = await mountBand($)
+  expect(await ui.drawn()).toMatchObject({ type: 'Text', children: ['offer'] })
+})
+
+test('from main\'s first turn the band has the main row, its status alone until the first figure', async ($, on) => {
   fakeEngine(on, { surfaces: () => ['terminal'] })
   capture(on)
   on('ui.render', { component: 'AbovePrompt' }, ($$, e) => h($$.ui.resolve(e).Text, null, 'offer') as never)
@@ -645,7 +657,9 @@ test('with no figure yet the band is left as the hooks beneath draw it', async (
   await settle()
 
   const ui = await mountBand($)
-  expect(await ui.drawn()).toMatchObject({ type: 'Text', children: ['offer'] })
+  const drawn = (await ui.drawn()) as { children: unknown[] }
+  expect((await bandRows(ui)).map(r => r.trimEnd())).toEqual(['think'])
+  expect(drawn.children.at(-1)).toMatchObject({ type: 'Text', children: ['offer'] })
 })
 
 test('what a hook beneath drew stays in the band, under the rows', async ($, on) => {
@@ -658,7 +672,7 @@ test('what a hook beneath drew stays in the band, under the rows', async ($, on)
 
   const ui = await mountBand($)
   const drawn = (await ui.drawn()) as { children: unknown[] }
-  expect(await bandRows(ui)).toEqual(['tok-speed: tok/s: 75.0 [opus-5.5] · run: 4s · in: 86K · out: 300'])
+  expect(await bandRows(ui)).toEqual([`${slot('think')}tok/s: 75.0 [opus-5.5] · run: 4s · in: 86K · out: 300`])
   expect(drawn.children.at(-1)).toMatchObject({ type: 'Text', children: ['offer'] })
 })
 
@@ -671,7 +685,7 @@ test('where the surfaces cannot be read, the readout stays on the status line', 
   await drain($.turn.step(step()))
   await settle()
 
-  expect(statuses.at(-1)).toBe('tok/s: 75.0 [opus-5.5] · run: 4s · in: 86K · out: 300')
+  expect(figures(statuses.at(-1))).toBe('tok/s: 75.0 [opus-5.5] · run: 4s · in: 86K · out: 300')
   expect(await bandRows(ui)).toEqual([])
 })
 
@@ -685,19 +699,19 @@ test('the desktop app attaching moves the readout to the band, and its leaving m
   await $.turn.start({ text: 'hi', turnId: 't1' })
   await drain($.turn.step(step()))
   await settle()
-  expect(statuses.at(-1)).toBe('tok/s: 75.0 [opus-5.5] · run: 4s · in: 86K · out: 300')
+  expect(figures(statuses.at(-1))).toBe('tok/s: 75.0 [opus-5.5] · run: 4s · in: 86K · out: 300')
   expect(await bandRows(ui)).toEqual([])
 
   surfaces = ['desktop']
   await $.session.attach({ surface: 'desktop', clientId: 'desktop:default' })
   await settle()
   expect(statuses.at(-1)).toBeUndefined()
-  expect(await bandRows(ui)).toEqual(['tok-speed: tok/s: 75.0 [opus-5.5] · run: 4s · in: 86K · out: 300'])
+  expect(await bandRows(ui)).toEqual([`${slot('think')}tok/s: 75.0 [opus-5.5] · run: 4s · in: 86K · out: 300`])
 
   surfaces = []
   await $.session.detach({ surface: 'desktop', clientId: 'desktop:default', reason: 'detach' })
   await settle()
-  expect(statuses.at(-1)).toBe('tok/s: 75.0 [opus-5.5] · run: 4s · in: 86K · out: 300')
+  expect(figures(statuses.at(-1))).toBe('tok/s: 75.0 [opus-5.5] · run: 4s · in: 86K · out: 300')
   expect(await bandRows(ui)).toEqual([])
 })
 
@@ -720,7 +734,7 @@ test('an earlier surface answer that lands late does not move the readout', asyn
 
   expect(answers.length).toBe(3)
   expect(statuses).not.toContain(undefined)
-  expect(statuses.at(-1)).toBe('tok/s: 75.0 [opus-5.5] · run: 4s · in: 86K · out: 300')
+  expect(figures(statuses.at(-1))).toBe('tok/s: 75.0 [opus-5.5] · run: 4s · in: 86K · out: 300')
   expect(await bandRows(ui)).toEqual([])
 })
 
@@ -733,7 +747,7 @@ test('a figure that comes before any turn start, as after a reload mid-turn, sti
   await settle()
 
   expect(statuses.at(-1)).toBeUndefined()
-  expect(await bandRows(ui)).toEqual(['tok-speed: tok/s: 75.0 [opus-5.5] · run: 4s · in: 86K · out: 300'])
+  expect(await bandRows(ui)).toEqual([`${slot('think')}tok/s: 75.0 [opus-5.5] · run: 4s · in: 86K · out: 300`])
 })
 
 test('beside a terminal, a phone gets no readout while the band draws it', async ($, on) => {
