@@ -1,6 +1,6 @@
 # tok-speed
 
-Shows how fast the model is answering in Claude Code: one log line per main-loop model request in the transcript, plus a readout above the prompt with what the main agent is doing or waiting for, the latest tok/s, the model and effort that produced it, how long agents have run this session, and each running subagent's speed and run time. A host that draws no band above the prompt (`claude -p`, the SDK) gets the same readout as one plain status line.
+Shows how fast the model is answering in Claude Code: one log line per main-loop model request in the transcript, plus a readout above the prompt with what the main agent is doing or waiting for, the latest tok/s, the model and effort that produced it, how long agents have run this session, the session's tokens by kind and what it cost (in total and per model, as `/cost` estimates it), and each running subagent's speed and run time. A host that draws no band above the prompt (`claude -p`, the SDK) gets the same readout as one plain status line.
 
 ## Install
 
@@ -31,29 +31,31 @@ Requires a Claude Code build with function hooks (`hooks.json` `modules`), the `
 **Readout** — in the terminal and the desktop app, drawn in the band above the prompt:
 
 ```text
-think        · tok/s: 84.9 [opus-5.5(high)] · run: 1h12m · in: 1.5M · out: 13K
+think        · tok/s: 84.9 [opus-5.5(high)] · run: 1h12m
+total        · in: 210K · cache r: 1.2M · cache w: 90K · out: 13K · ~$4.21 (opus-5.5 ~$3.90 · haiku-5.5 ~$0.2500 · other ~$0.0600)
 ```
 
-The row leads with the [status](#status), in its own color. The model name is drawn in the theme's `ide` color (blue), the effort in `inactive` (gray) and the rest in `warning`, the yellow of the status line. All of them are theme keys, so they follow a light or dark theme.
+The main row leads with the [status](#status), in its own color; the `total` row under it holds the [session totals](#session-totals). The model name is drawn in the theme's `ide` color (blue), the effort in `inactive` (gray) and the rest in `warning`, the yellow of the status line. All of them are theme keys, so they follow a light or dark theme.
 
-While a response streams it shows a live estimate (`~72 (live) [opus-5.5(high)]`, from streamed characters at ~4 chars/token); the API's exact figure replaces it when the request ends. `in`/`out` are session totals of the main loop. The `[…]` tag names the model and effort of the request that produced the figure beside it (see [Model tag](#model-tag)).
+While a response streams it shows a live estimate (`~72 (live) [opus-5.5(high)]`, from streamed characters at ~4 chars/token); the API's exact figure replaces it when the request ends. The `[…]` tag names the model and effort of the request that produced the figure beside it (see [Model tag](#model-tag)).
 
-**Run time** — `run` is how long agents have run this session: the time any loop, the main one or a subagent with a row, had a turn going, tool time included. Loops running at once count once, and the time a question (`AskUserQuestion`) or a plan approval (`ExitPlanMode`) waits on you is left out unless another agent is working meanwhile. On the band it moves each second while an agent works and stands still while all are idle. It reads `45s` and `4m12s` under an hour, then `1h12m`; `run` comes before `in` so a narrow terminal that cuts the row keeps it. It carries across a resume, as do `in` and `out` (see [Across resume](#across-resume)).
+**Run time** — `run` is how long agents have run this session: the time any loop, the main one or a subagent with a row, had a turn going, tool time included. Loops running at once count once, and the time a question (`AskUserQuestion`) or a plan approval (`ExitPlanMode`) waits on you is left out unless another agent is working meanwhile. On the band it moves each second while an agent works and stands still while all are idle. It reads `45s` and `4m12s` under an hour, then `1h12m`. It carries across a resume, as do the session totals (see [Across resume](#across-resume)).
 
 **Subagents** — each running subagent gets a row of its own under the main one, `<label> [<model>(<effort>)] <tok/s> · <run>`, with its own live estimate and exact figure, and how long its current run has gone (from zero at each new run):
 
 ```text
-agents 2     · tok/s: 84.9 [opus-5.5(high)] · run: 1h12m · in: 1.5M · out: 13K
+agents 2     · tok/s: 84.9 [opus-5.5(high)] · run: 1h12m
+total        · in: 210K · cache r: 1.2M · cache w: 90K · out: 13K · ~$4.21 (opus-5.5 ~$3.90 · haiku-5.5 ~$0.2500 · other ~$0.0600)
   scout-auth [haiku-5.5] 61.2 · 2m05s
   review-pr [sonnet-5.5(medium)] ~72 (live) · 40s
 ```
 
-The label is the Agent call's `description` (whitespace folded to one line, cut to 20 characters with `…`; the agent type when the description is empty; `-<last 4 of id>` added when two running agents share one). A row appears with the agent's first figure and leaves when its run ends. With no subagent running the band holds the main row alone.
+The label is the Agent call's `description` (whitespace folded to one line, cut to 20 characters with `…`; the agent type when the description is empty; `-<last 4 of id>` added when two running agents share one). A row appears with the agent's first figure and leaves when its run ends. With no subagent running the band holds the main and `total` rows alone.
 
-**Without a band** — `claude -p`, the SDK, or a session where no attached surface draws the band: the readout goes to the status line as one plain line, the main readout and each subagent apart by `│`, since `·` parts the fields inside each. The status comes first, unpadded. The line changes only with the figures and the status, at least twice per request: `run` does not tick there.
+**Without a band** — `claude -p`, the SDK, or a session where no attached surface draws the band: the readout goes to the status line as one plain line, the main readout and each subagent apart by `│`, since `·` parts the fields inside each. The status comes first, unpadded, and the session totals join the main readout by ` · `, without the word `total`. The line changes only with the figures, the cost and the status, at least twice per request: `run` does not tick there.
 
 ```text
-agents 2 · tok/s: 84.9 [opus-5.5(high)] · run: 1h12m · in: 1.5M · out: 13K │ scout-auth [haiku-5.5] 61.2 · 2m05s │ review-pr [sonnet-5.5(medium)] ~72 (live) · 40s
+agents 2 · tok/s: 84.9 [opus-5.5(high)] · run: 1h12m · in: 210K · cache r: 1.2M · cache w: 90K · out: 13K · ~$4.21 (opus-5.5 ~$3.90 · haiku-5.5 ~$0.2500 · other ~$0.0600) │ scout-auth [haiku-5.5] 61.2 · 2m05s │ review-pr [sonnet-5.5(medium)] ~72 (live) · 40s
 ```
 
 When a subagent run ends, one dim summary line goes to the main transcript (no per-request lines for subagents):
@@ -117,12 +119,38 @@ Limits of the effort tag:
 
 Transcript log lines carry no tag.
 
+### Session totals
+
+From main's first figure on, the `total` row under the main row adds up the session:
+
+```text
+total        · in: 210K · cache r: 1.2M · cache w: 90K · out: 13K · ~$4.21 (opus-5.5 ~$3.90 · haiku-5.5 ~$0.2500 · other ~$0.0600)
+```
+
+| Field | Meaning |
+|---|---|
+| `in` | Uncached input tokens (`input_tokens`) |
+| `cache r` | Cache reads (`cache_read_input_tokens`) |
+| `cache w` | Cache writes (`cache_creation_input_tokens`) |
+| `out` | `output_tokens`, thinking included |
+| `~$` | What the session has cost so far: the `Estimated cost` that `/cost` prints |
+| `( … )` | Each model's part of it, largest first, then `other` |
+
+- **Tokens** count every request that reports usage, of the main loop and of every subagent (with a row or not), and the request of each compaction. They are the API's own counts, the same the transcript keeps.
+- **Cost** is the engine's own estimate, read from `$.session.usage()`; tok-speed keeps no price table. It is priced at API rates: on a subscription (Pro, Max) it is what the same use would cost on the API, not what you pay. `~$4.21?` means the engine priced a model it has no price for at another model's rates. Money reads as `/cost` prints it: two decimals above $0.50, four up to it.
+- **Per model:** tok-speed reads the cost as each request goes out and again at its stop, when the cost already holds the response. What it grew in between is the part of the model that answered, by the model's tag without effort. `other` is the rest: what the engine spends outside the requests the hooks see, such as a compaction, the terminal title and prompt suggestions it generates on its own, or work after a turn. The parts add up to the total. A part that rounds to zero is left out.
+- After main's turn ends, the cost is read every 5 seconds for 30 seconds, since what the engine spends after a turn raises no event. What it spends later shows at the next request.
+- **Against `/cost`:** the total matches `/cost`. Each model's part matches `/cost`'s line for that model once the engine's own side queries are off: `/cost` books a side query under the model that ran it, the row under `other`. `/cost`'s token lines can be higher than the row for the same reason, since no hook sees a side query. With the side queries turned off (`CLAUDE_CODE_DISABLE_TERMINAL_TITLE=1` and the `promptSuggestionEnabled: false` setting) and no server tool (an advisor, a web search) or aborted request, the four totals equal the sums of `/cost`'s per-model lines (checked on 2.1.332, a `/compact` included).
+- A host whose `$.session.usage()` has no cost gets the token fields alone. Before main's first figure, and after `/clear` until the next one, the row does not show.
+
 ### Across resume
 
-`run`, `in` and `out` are kept per session in the plugin's own store, a JSON file Claude Code keeps under `~/.claude/plugins/store/`, as `{ run, in, out, at }` under the session id. They are written as the agents go idle, each minute while one works, and once as the session ends, and only where the band shows; a `claude -p` run writes nothing. The 200 sessions written last are kept.
+`run`, the session totals and the cost are kept per session in the plugin's own store, a JSON file Claude Code keeps under `~/.claude/plugins/store/`, as `{ run, in, out, cr, cw, cost: { usd, byModel }, at }` under the session id. They are written as the agents go idle, each minute while one works, and once as the session ends, and only where the band shows; a `claude -p` run writes nothing. The 200 sessions written last are kept.
 
 - `claude --resume` and `/resume` go on from the session's figures; the time with no Claude Code process running is not counted.
-- `/clear` starts all three from zero for the session that follows. A background agent still running counts on in the new session.
+- The engine restores its own cost on a resume as well (seen on 2.1.332 for the folder's last session and for an older one). tok-speed adds only the part of the stored cost that the engine does not already hold, so no cost counts twice.
+- A record written by 0.6.0 or earlier, `{ run, in, out, at }`, still reads. Its `in`, main's input with the cache reads and writes merged in, goes on under `in`; `cache r` and `cache w` go on from zero; and with no part per model stored, what the session cost before shows in `other`.
+- `/clear` starts the run, the totals and the cost from zero for the session that follows, as `/cost` does. A background agent still running counts on in the new session. From a session's end to main's next turn the cost is not read, since the engine may still hold the session that ended; what a background agent spends meanwhile shows under `other`. That holds where the engine restores the resumed session's cost, as 2.1.332 was seen to do on `--resume` and `/resume`; an engine that started it from zero would leave that spend out.
 - A forked session starts from zero.
 - A copy loaded with `--plugin-dir` has a store file of its own, apart from the installed plugin's.
 - The first prompt of a session adds its stored figures in; until then, and after a plugin reload mid-turn until the next prompt, nothing is written, so a store that cannot be read never has a smaller figure written over it.
@@ -132,7 +160,7 @@ Transcript log lines carry no tag.
 
 - `tok/s` is measured over the whole request, as omp does. Hidden thinking streams no chunks yet counts in `output_tokens`, so timing from the first chunk would inflate the rate.
 - Subagents are shown once `$.agent.list()` names them; teammates and ids it does not list (workflow agents, compaction/memory forks) get no row and no summary line. A background agent logs one summary line per run.
-- Each row is cut at the band's edge with `…`, never wrapped: with N subagents running the band is 1 + N rows tall, and the engine scrolls it once it passes the band's `maxRows`.
+- Each row is cut at the band's edge with `…`, never wrapped: with N subagents running the band is 2 + N rows tall once the `total` row shows, and the engine scrolls it once it passes the band's `maxRows`.
 - The readout hides on purpose while the band is collapsed (ctrl+x ctrl+a) and while a survey has the band; it comes back with the band. Another plugin's `AbovePrompt` hook that runs above tok-speed and does not call `next(e)` hides it too.
 - The status line is used only when no attached surface draws the band. A session with both the terminal and a phone attached shows the readout in the terminal's band only: the phone and the VS Code extension draw no `AbovePrompt` band, so they get no readout while it does.
 - Dim lines are transcript-only, never sent to the model. SDK hosts receive them as `ui_log` / `ui_status` messages; a plain `claude -p` run has no status row and keeps the status text in its debug log (`kept here: …`).
@@ -165,8 +193,10 @@ plugins/tok-speed/
 │   ├── agent-status.ts     # the status: what main does or waits for, and which word shows (no host calls)
 │   ├── agent-status.test.ts
 │   ├── run-test-rig.ts     # the scripted engine the run tests drive
-│   ├── readout-upkeep.ts   # clock reads, drawing, the one-second ticker, ending stuck agent turns
-│   ├── session-totals.ts   # loading and writing the session's run and token totals
+│   ├── readout-upkeep.ts   # clock and cost reads, drawing, the one-second ticker, the cost reads after a turn, ending stuck agent turns
+│   ├── session-totals.ts   # loading and writing the session's run, token and cost totals
+│   ├── session-cost.ts     # the session's cost from the engine's ledger, and each model's part (no host calls)
+│   ├── session-cost.test.ts
 │   ├── state.ts            # session figures and subagent records (no host calls)
 │   ├── run-clock.ts        # the run clock: busy while any loop has a turn going (no host calls)
 │   ├── run-clock.test.ts
@@ -179,7 +209,7 @@ plugins/tok-speed/
 │   ├── band.test.tsx
 │   ├── meter.ts            # per-request timing over a step stream (no host calls)
 │   ├── meter.test.ts
-│   ├── format.ts           # timestamp / token / seconds / duration / model-tag / effort formatting
+│   ├── format.ts           # timestamp / token / seconds / duration / money / model-tag / effort formatting
 │   └── format.test.ts
 ├── tsconfig.json           # extends the types Claude Code lays in .claude-plugin/types/
 ├── CHANGELOG.md

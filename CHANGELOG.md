@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.13.0] - 2026-11-28
+
+### Added
+
+- tok-speed: a `total` row under the main row adds up the session: `in` (uncached input), `cache r`, `cache w` and `out`, over every request of the main loop and of every subagent and over each compaction's request, then `~$` with what the session cost as `/cost` estimates it, and each model's part in parentheses, largest first, with `other` for what the engine spent outside the requests the hooks see (`~$4.21 (opus-5.5 ~$3.90 · haiku-5.5 ~$0.2500 · other ~$0.0600)`). Money reads as `/cost` prints it.
+- tok-speed: the cost is read at each request's send and stop, at main's turn end, from `session.measure`, and every 5s for 30s after main's turn, since what the engine spends after a turn raises no event.
+
+### Changed
+
+- tok-speed v0.7.0: the main row ends at `run`; `in`/`out` move to the `total` row, where `in` is now the uncached input alone. On the plain status line the totals join the main readout by ` · `. The stored record per session adds the cache counts and the cost; a record of 0.6.0 or earlier still reads. On a resume only the part of the stored cost the engine does not already hold is added, and `/clear` starts the cost from zero, as `/cost` does. Transcript log lines are unchanged.
+- Marketplace + README: tok-speed description names the session totals and cost.
+
 ## [1.12.0] - 2026-11-27
 
 ### Added

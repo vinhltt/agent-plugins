@@ -1,10 +1,11 @@
 // The hooks that only feed the status: a permission dialog, an MCP form, a tool's end, main's
-// stop with work left in the background, a compaction. Each looks and passes on: what `next(e)`
-// returns or throws goes on untouched, and nothing of tok-speed's own ever reaches the call.
+// stop with work left in the background, a compaction, whose tokens also count. Each looks and
+// passes on: what `next(e)` returns or throws goes on untouched, and nothing of tok-speed's own
+// ever reaches the call.
 import type { ClassicEventOf, ClassicResultOf, EngineInterface, SessionCompactInput, SessionCompactResult } from 'claude-code'
 import { backgroundSeen, closeForm, MAIN, openForm, openPermit, startDeciding, stopDeciding, toolEnded } from './agent-status.ts'
 import { render } from './readout-upkeep.ts'
-import type { State } from './state.ts'
+import { addTokens, type State } from './state.ts'
 
 type Event<K extends keyof ClassicEventOf & keyof ClassicResultOf> = (e: ClassicEventOf[K]) => Promise<ClassicResultOf[K]>
 
@@ -105,24 +106,38 @@ export async function formAnswered(
 }
 
 // Main's conversation compacting, from the call to its end however it ends. A precompute installs
-// nothing and a subagent's own compaction is not main's.
+// nothing and a subagent's own compaction is not main's: neither shows. What any compaction's own
+// model request spent counts in the session's tokens; it reports none where core made no request
+// (a hook answered, a summary computed earlier was reused).
 export async function compaction(
   $: EngineInterface,
   s: State,
   e: SessionCompactInput,
   next: (e: SessionCompactInput) => Promise<SessionCompactResult>,
 ) {
-  if (e.agentId !== undefined || e.trigger === 'precompute') return next(e)
-  quietly(() => {
-    s.status.compacting = true
-    render($, s)
-  })
-  try {
-    return await next(e)
-  } finally {
+  const shows = e.agentId === undefined && e.trigger !== 'precompute'
+  if (shows) {
     quietly(() => {
-      s.status.compacting = false
+      s.status.compacting = true
       render($, s)
     })
   }
+  let r: SessionCompactResult
+  try {
+    r = await next(e)
+  } finally {
+    if (shows) {
+      quietly(() => {
+        s.status.compacting = false
+        render($, s)
+      })
+    }
+  }
+  quietly(() => {
+    const u = r?.skip === undefined ? r?.usage : undefined
+    if (!u) return
+    addTokens(s, { input: u.input_tokens, cacheRead: u.cache_read_input_tokens, cacheWrite: u.cache_creation_input_tokens, output: u.output_tokens })
+    render($, s)
+  })
+  return r
 }

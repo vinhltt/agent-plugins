@@ -1,9 +1,9 @@
-// The readout drawn in the band above the prompt: the main row first, then one row per
-// subagent shown, the status, the model and the effort in colors of their own. Pure: the element
-// table comes in from the hook, so no `$` reaches this module.
+// The readout drawn in the band above the prompt: the main row first, the session's totals under
+// it, then one row per subagent shown, the status, the model and the effort in colors of their
+// own. Pure: the element table comes in from the hook, so no `$` reaches this module.
 import type { ElementTable, RenderNode } from 'claude-code'
 import { type Family, SLOT } from './agent-status.ts'
-import type { Readout, Span } from './readout.ts'
+import type { Readout, Row, Span } from './readout.ts'
 
 // Theme keys, so every color follows the person's light or dark theme.
 export const MODEL_COLOR = 'ide' // blue in every theme
@@ -13,6 +13,9 @@ export const REST_COLOR = 'warning' // the yellow the status line is drawn in
 // On the band a status takes its place.
 export const PREFIX = 'tok-speed: '
 export const AGENT_INDENT = '  '
+// The totals' row leads with this word, padded to the status slot like main's word, then ` · `.
+export const TOTAL_LABEL = 'total'
+const TOTAL_LEAD = `${TOTAL_LABEL.padEnd(SLOT)} · `
 
 // One theme key per family. What needs the person is also drawn inverse, so it stands out of the
 // yellow row whatever the theme makes of the hue.
@@ -42,17 +45,25 @@ const spanNodes = (Text: BoxAndText['Text'], span: Span): RenderNode[] => {
   return pad ? [word, pad] : [word]
 }
 
+// The first row leads with the prefix, or with nothing where a status takes its place.
+const firstLead = (row: Row) => (row[0]?.role === 'status' ? '' : PREFIX)
+
 /**
  * One row per line, each cut at the band's edge rather than wrapped, so the band is always
- * 1 + N rows tall. `below` is what the hooks under this one drew; it stays, after the rows.
+ * 1 + N rows tall, 2 + N once the totals show. `below` is what the hooks under this one drew;
+ * it stays, after the rows.
  */
 export const bandTree = ({ Box, Text }: BoxAndText, r: Readout, below?: RenderNode) => {
-  const rows = r.main ? [r.main, ...r.agents] : r.agents
+  const agents = r.agents.map((row): [string, Row] => [AGENT_INDENT, row])
+  // With no main row the first subagent row takes the prefix.
+  const lines: [lead: string, row: Row][] = r.main
+    ? [[firstLead(r.main), r.main], ...(r.totals ? [[TOTAL_LEAD, r.totals] as [string, Row]] : []), ...agents]
+    : agents.map(([lead, row], i) => [i === 0 ? firstLead(row) : lead, row])
   return (
     <Box flexDirection="column">
-      {rows.map((row, i) => (
+      {lines.map(([lead, row]) => (
         <Text wrap="truncate-end" color={REST_COLOR}>
-          {i > 0 ? AGENT_INDENT : row[0]?.role === 'status' ? '' : PREFIX}
+          {lead}
           {row.flatMap(span => spanNodes(Text, span))}
         </Text>
       ))}

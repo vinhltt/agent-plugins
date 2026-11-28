@@ -1,8 +1,8 @@
 // The engine beneath tok-speed for the run and status tests: a clock that moves only when a test
 // moves it, requests that take no time, waits on the person, agents, surfaces, a session id, a store,
-// the classic events and compactions, all scripted from the test. What is timed is turns and waits,
-// spaced out by moving the clock.
-import type { AgentInfo, On, RenderSurface, SessionEndReason, TurnCompleteInput, TurnStepChunk, TurnStepInput, TurnStepResult, TurnStepStopChunk } from 'claude-code'
+// the cost ledger, the classic events and compactions, all scripted from the test. What is timed is
+// turns and waits, spaced out by moving the clock.
+import type { AgentInfo, On, RenderSurface, SessionCost, SessionEndReason, TurnCompleteInput, TurnStepChunk, TurnStepInput, TurnStepResult, TurnStepStopChunk } from 'claude-code'
 import { type Engine, mock } from 'claude-code/testing'
 import { SLOT } from './agent-status.ts'
 
@@ -19,14 +19,16 @@ export interface EngineOptions {
   surfaces?: RenderSurface[]
   // The store's entries at the start. Without it the store answers nothing, as in the kit.
   store?: Record<string, unknown>
+  // What the cost ledger holds at the start. Without it $.session.usage() answers nothing, as in the kit.
+  ledger?: number
 }
 
 // Each tool call's wait on the person, in call order; `fail` ends it with an error, as a dismissal.
 export type Answer = { ms: number; fail?: boolean }
 
-// What one request streams: the tools its response calls, and why it stops (`tool_use` when it
-// calls any, else `end_turn`).
-export type Step = { tools?: string[]; stop?: TurnStepStopChunk['stopReason'] }
+// What one request streams: the tools its response calls, why it stops (`tool_use` when it calls
+// any, else `end_turn`), the model its usage names, and what it adds to the ledger by its stop chunk.
+export type Step = { tools?: string[]; stop?: TurnStepStopChunk['stopReason']; model?: string; spend?: number }
 
 // The classic events tok-speed listens to, each answered at the bottom of its chain.
 const CLASSIC = ['PermissionRequest', 'PostToolUse', 'PostToolUseFailure', 'PermissionDenied', 'Stop', 'Elicitation', 'ElicitationResult'] as const
@@ -64,6 +66,11 @@ export const beneath = (on: On, sleep: (ms: number) => Promise<void>, opts: Engi
     // How long a compaction takes beneath, and whether it throws.
     compactMs: 0,
     compactFails: false,
+    // The ledger $.session.usage() answers from, as it stands when asked; undefined answers with no
+    // cost, as a host that keeps none. How long each call (0-based) takes, and how many were made.
+    ledger: opts.ledger === undefined ? undefined : ({ usd: opts.ledger } as SessionCost | undefined),
+    usageMs: (_call: number) => 0,
+    usageCalls: 0,
   }
   on('agent.list', async () => {
     t.lists++
@@ -112,11 +119,23 @@ export const beneath = (on: On, sleep: (ms: number) => Promise<void>, opts: Engi
     if (ms) await sleep(ms)
     return { text: '' }
   })
+  if (opts.ledger !== undefined) {
+    on('session.usage', async () => {
+      const call = t.usageCalls++
+      const cost = t.ledger && { ...t.ledger }
+      const ms = t.usageMs(call)
+      if (ms) await sleep(ms)
+      return { value: { startedAt: 0, context: { window: 200_000 }, rateLimits: [], ...(cost ? { cost } : {}) } } as never
+    })
+  }
+  on('session.measure', (_$, e) => ({ changed: e.changed }))
   on('turn.step', async function* (_$, e): AsyncGenerator<TurnStepChunk, TurnStepResult> {
-    const { tools = [], stop = tools.length ? 'tool_use' : 'end_turn' } = t.steps.shift() ?? {}
+    const { tools = [], stop = tools.length ? 'tool_use' : 'end_turn', model = usage.model, spend = 0 } = t.steps.shift() ?? {}
     yield { kind: 'text', index: 0, text: 'abcd' }
     for (const [i, name] of tools.entries()) yield { kind: 'tool', index: i + 1, id: `toolu_${i}`, name }
-    yield { kind: 'stop', stopReason: stop, usage }
+    // The ledger holds the response by its stop chunk.
+    if (t.ledger) t.ledger.usd += spend
+    yield { kind: 'stop', stopReason: stop, usage: { ...usage, model } }
     return { turnId: e.turnId, index: 0, answer: 'abcd', toolUses: tools.map(name => ({ name, input: {} })), stopReason: stop, usage }
   })
   for (const name of CLASSIC)
@@ -166,12 +185,18 @@ const step = (agentId?: string): TurnStepInput =>
 export const done = (agentId?: string, extra: Partial<TurnCompleteInput> = {}): TurnCompleteInput =>
   ({ answer: '', durationMs: 0, isAborted: false, turnId: agentId ?? 't1', reason: 'answer', ...(agentId ? { agentId } : {}), ...extra }) as TurnCompleteInput
 export const end = (reason: SessionEndReason, sessionId = 'session-a') => ({ reason, sessionId, resume: { id: sessionId } })
+// The ledger's figure as the engine pushes it after a main turn.
+export const measure = ($: Engine, usd: number) =>
+  $.session.measure({ context: { window: 200_000 } as never, rateLimits: [], cost: { usd }, changed: ['cost'] })
 
 const drain = async (stream: AsyncGenerator<TurnStepChunk, TurnStepResult>) => {
   for (let r = await stream.next(); ; r = await stream.next()) if (r.done) return r.value
 }
 
 export const request = ($: Engine, agentId?: string) => drain($.turn.step(step(agentId)))
+// A request whose stream the test takes on chunk by chunk, so another loop's can run meanwhile.
+export const openRequest = ($: Engine, agentId?: string) => $.turn.step(step(agentId))
+export { drain }
 
 export const ask = ($: Engine, tool: 'AskUserQuestion' | 'ExitPlanMode') =>
   $.tool.call({ tool, ...(tool === 'AskUserQuestion' ? { questions: [] } : {}) } as never).then(
@@ -202,7 +227,7 @@ export const figures = (line?: string) => (line === undefined ? undefined : line
 export const slot = (word: string) => `${word.padEnd(SLOT)} · `
 
 // The run figure in a main row or on the status line, and a subagent's own time: the last field of its row.
-export const runOf = (line?: string) => / · run: (\S+) · /.exec(line ?? '')?.[1]
+export const runOf = (line?: string) => / · run: (\S+)(?: · |$)/.exec(line ?? '')?.[1]
 export const run = (statuses: (string | undefined)[]) => runOf(statuses.at(-1))
 export const agentRun = (statuses: (string | undefined)[], label: string) =>
   statuses.at(-1)?.split(' │ ').find(seg => seg.startsWith(`${label} `))?.split(' · ').at(-1)

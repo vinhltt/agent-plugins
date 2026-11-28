@@ -2,8 +2,9 @@
 // the engine lets `$` reach only functions declared at a module's top level, which take the state.
 import type { Timer } from 'claude-code'
 import { MAIN, newStatusState, resetStatus, type StatusState, statusOf } from './agent-status.ts'
-import { agentRow, mainRow, type Readout, statusRow, type Tag } from './readout.ts'
+import { agentRow, mainRow, type Readout, statusRow, type Tag, type Tokens, totalsRow } from './readout.ts'
 import { newRunClock, rebase, type RunClock, runMs } from './run-clock.ts'
+import { costFigure, type CostState, newCost, resetCost } from './session-cost.ts'
 
 const LABEL_MAX = 20
 
@@ -15,7 +16,7 @@ export interface AgentRecord {
   label?: string
   ignored?: boolean // a teammate, or confirmed not listed by the time its run ended
   listing?: Promise<Listing> // the $.agent.list() lookup in flight; cleared to retry if not listed yet
-  // Reset at each run's start.
+  // Reset at each run's start; for its summary line, apart from the session's totals.
   reqs: number
   inTok: number
   outTok: number
@@ -41,8 +42,14 @@ export interface State {
   lastMark?: number
   now?: number // the latest time the clock was read; the readout's figures run to it
   clock: RunClock
-  totalIn: number
-  totalOut: number
+  // The session's tokens: every loop's requests that reported usage, row or not, and every
+  // compaction's own request.
+  totals: Tokens
+  // What the session has cost, from the engine's ledger, and each model's part.
+  cost: CostState
+  // Reads the ledger a while after main's turn, for what the engine spends once it is over.
+  costPoll?: Timer
+  ended?: boolean // the session ended, and main's next turn has not started yet: no cost is read
   lastTps?: number
   lastTag?: Tag // tags lastTps
   // The main loop's figure as shown: '75.0' or '~72 (live)'.
@@ -79,10 +86,20 @@ export const ensure = (s: State, id: string) => {
   return rec
 }
 
+// Adds one model call to the session's totals.
+export const addTokens = (s: State, t: Tokens) => {
+  s.totals.input += t.input
+  s.totals.cacheRead += t.cacheRead
+  s.totals.cacheWrite += t.cacheWrite
+  s.totals.output += t.output
+}
+
+const noTokens = (): Tokens => ({ input: 0, cacheRead: 0, cacheWrite: 0, output: 0 })
+
 // The one place the readout is composed: every event writes state, then renders.
 // A subagent shows from its first figure until its run ends, and only once it has a label.
 // Run figures need a time read: before the first, neither row has one. A status with no main
-// figure yet is a main row of its own.
+// figure yet is a main row of its own; the totals show beside main's first figure.
 export const readout = (s: State): Readout => {
   const shown = [...s.running]
     .map(id => s.agents.get(id))
@@ -100,10 +117,9 @@ export const readout = (s: State): Readout => {
             status,
             tps: s.mainTps,
             tag: s.mainTag,
-            totalIn: s.totalIn,
-            totalOut: s.totalOut,
             runMs: s.now === undefined ? undefined : runMs(s.clock, s.now),
           }),
+    totals: s.mainTps === undefined ? undefined : totalsRow({ tokens: s.totals, cost: costFigure(s.cost) }),
     agents: shown.map(r =>
       agentRow({ ...r, runMs: s.now === undefined || r.startedAt === undefined ? undefined : Math.max(0, s.now - r.startedAt) }),
     ),
@@ -123,14 +139,15 @@ export const uniqueLabel = (s: State, description: string, id: string) => {
 export const startOver = (s: State, at: number | undefined) => {
   s.session = undefined
   rebase(s.clock, at)
-  s.totalIn = s.totalOut = 0
+  s.totals = noTokens()
+  resetCost(s.cost)
   s.mainTps = s.lastTps = s.mainTag = s.lastTag = undefined
   resetStatus(s.status)
 }
 
 export const newState = (): State => ({
-  totalIn: 0,
-  totalOut: 0,
+  totals: noTokens(),
+  cost: newCost(),
   inBand: false,
   asks: 0,
   loads: 0,

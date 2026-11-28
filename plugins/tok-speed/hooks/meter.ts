@@ -14,7 +14,19 @@ export interface RequestFigure {
   // Why the model stopped, as the stop chunk says: `tool_use` when it waits on tools.
   stopReason: TurnStepStopChunk['stopReason']
   // Absent when the stop chunk carries no usage; the caller still sees the stop, as v0.1.0 did.
-  usage?: { inTok: number; outTok: number; tps: number; model: string }
+  usage?: RequestUsage
+}
+
+/** A request's tokens as the stop chunk reports them, with its speed and the model that answered. */
+export interface RequestUsage {
+  inTok: number // the three input counts merged, as the log lines show them
+  outTok: number
+  // The API's own input counts, which the session totals keep apart.
+  input: number // uncached
+  cacheRead: number
+  cacheWrite: number
+  tps: number
+  model: string
 }
 
 export interface MeterEvents {
@@ -75,6 +87,9 @@ export async function* meter(
             ? {
                 inTok: inputTokens(u),
                 outTok: u.output_tokens,
+                input: u.input_tokens,
+                cacheRead: u.cache_read_input_tokens ?? 0,
+                cacheWrite: u.cache_creation_input_tokens ?? 0,
                 tps: totalMs > 0 ? u.output_tokens / (totalMs / 1000) : 0,
                 // The id the API reports for the answer, which labels this figure on the status line.
                 model: u.model,

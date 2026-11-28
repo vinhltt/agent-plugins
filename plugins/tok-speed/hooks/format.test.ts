@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { dur, effortLabel, modelTag } from './format.ts'
+import { dur, effortLabel, modelTag, money } from './format.ts'
 
 const cases: [id: string, tag: string][] = [
   ['claude-opus-5-5', 'opus-5.5'],
@@ -57,3 +57,13 @@ for (const [ms, text] of durations) {
     expect(dur(ms)).toBe(text)
   })
 }
+
+test('money reads as /cost prints it: four decimals up to half a dollar, two past it', () => {
+  expect(money(0)).toBe('0.0000')
+  expect(money(0.0001)).toBe('0.0001')
+  expect(money(0.00004)).toBe('0.0000')
+  expect(money(0.0068028)).toBe('0.0068')
+  expect(money(0.5)).toBe('0.5000')
+  expect(money(0.5001)).toBe('0.50')
+  expect(money(4.214)).toBe('4.21')
+})

@@ -4,6 +4,19 @@ All notable changes to this plugin will be documented in this file.
 
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), Semver.
 
+## [0.7.0] - 2026-11-28
+
+### Added
+- Session totals row under the main row: in (uncached input), cache r, cache w and out, summed over every request of the main loop and of every subagent, with a row or not, and over the request of each compaction
+- Session cost on the totals row: the ~$ total that /cost estimates, read from $.session.usage() and printed as /cost prints money, with ? when a model had no known price, then each model's part, largest first, and other for what the engine spent outside the requests the hooks see
+- The cost is read again every 5s for 30s after main's turn ends, since what the engine spends after a turn raises no event; a session.measure hook applies the cost the engine pushes and passes it on untouched
+
+### Changed
+- The main row ends at run; in and out move to the totals row, where in is now the uncached input alone and the cache reads and writes show apart
+- Plain status line: the totals join the main readout by · without the word total
+- The stored record per session adds cr, cw and cost (usd and each model's part); a record written by 0.6.0 or earlier still reads, its merged in going on under in and its earlier cost showing in other
+- On a resume only the part of the stored cost that the engine does not already hold is added, so no cost counts twice; /clear starts the cost from zero, as /cost does
+
 ## [0.6.0] - 2026-11-27
 
 ### Added

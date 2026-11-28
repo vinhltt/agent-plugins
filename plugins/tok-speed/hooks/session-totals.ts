@@ -1,11 +1,12 @@
-// The session's run and token totals across processes: added in from the store when a session's
-// first main turn starts, written back while the band shows them, so a `--resume`, a /resume or a
-// hot reload goes on from where the session was. What the session ran while this process was not
-// there is never counted: the time a turn began is not stored.
+// The session's run, token and cost totals across processes: added in from the store when a
+// session's first main turn starts, written back while the band shows them, so a `--resume`, a
+// /resume or a hot reload goes on from where the session was. What the session ran while this
+// process was not there is never counted: the time a turn began is not stored.
 import type { EngineInterface } from 'claude-code'
 import { runMs } from './run-clock.ts'
 import { KEEP, parseRecord, RECORD_PREFIX, recordKey, type RunRecord, stale } from './run-record.ts'
-import { type State, startOver } from './state.ts'
+import { carry, costTotal } from './session-cost.ts'
+import { addTokens, type State, startOver } from './state.ts'
 
 export interface Pending {
   key: string
@@ -13,11 +14,24 @@ export interface Pending {
 }
 
 // What to write for the session now, or undefined: nothing is kept without the band, before the
-// session's totals were added in, or before the clock was read.
-export const pending = (s: State): Pending | undefined =>
-  !s.inBand || s.session === undefined || s.now === undefined
-    ? undefined
-    : { key: recordKey(s.session), value: { run: runMs(s.clock, s.now), in: s.totalIn, out: s.totalOut, at: s.now } }
+// session's totals were added in, or before the clock was read. The cost is the total as shown,
+// with each model's part, once it is known.
+export const pending = (s: State): Pending | undefined => {
+  if (!s.inBand || s.session === undefined || s.now === undefined) return undefined
+  const usd = costTotal(s.cost)
+  return {
+    key: recordKey(s.session),
+    value: {
+      run: runMs(s.clock, s.now),
+      in: s.totals.input,
+      out: s.totals.output,
+      cr: s.totals.cacheRead,
+      cw: s.totals.cacheWrite,
+      ...(usd === undefined ? {} : { cost: { usd, byModel: Object.fromEntries(s.cost.byModel) } }),
+      at: s.now,
+    },
+  }
+}
 
 // Writes what `pending` holds. Taken before the first await, so a caller that clears the state
 // right after has the totals of before written.
@@ -73,8 +87,9 @@ export async function load($: EngineInterface, s: State, at: number | undefined)
   const r = parseRecord(stored)
   if (r) {
     s.clock.total += r.run
-    s.totalIn += r.in
-    s.totalOut += r.out
+    addTokens(s, { input: r.in, cacheRead: r.cr, cacheWrite: r.cw, output: r.out })
+    // Set against the ledger's first reading of the session: only what the engine does not hold counts.
+    if (r.cost) carry(s.cost, r.cost)
   }
   s.session = id
   s.prune = true

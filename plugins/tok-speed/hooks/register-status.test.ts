@@ -31,7 +31,7 @@ test('main thinks, then shows the first tool its response called, then how its t
   await $.turn.complete(done())
   expect(shown(t)).toBe('done')
   // The fields after the status are the readout as before.
-  expect(figures(t.statuses.at(-1))).toBe('tok/s: 0.0 [opus-5.5] · run: 0s · in: 2.0K · out: 600')
+  expect(figures(t.statuses.at(-1))).toBe('tok/s: 0.0 [opus-5.5] · run: 0s · in: 2.0K · cache r: 0 · cache w: 0 · out: 600')
 })
 
 test('a turn that ends in an error or a refusal shows error, Esc shows stopped, and the next turn thinks at once', async ($, on) => {
@@ -413,7 +413,7 @@ test('the run and the subagent rows read the same while a dialog shows', async (
   await $.classic.PermissionRequest(asAgent(call, 'a') as never)
   expect(shown(t)).toBe('permit Bash')
   expect(figures(t.statuses.at(-1))).toBe(before)
-  expect(before).toBe('tok/s: 0.0 [opus-5.5] · run: 2s · in: 2.0K · out: 600 │ scout-a [opus-5.5] 0.0 · 2s')
+  expect(before).toBe('tok/s: 0.0 [opus-5.5] · run: 2s · in: 3.0K · cache r: 0 · cache w: 0 · out: 900 │ scout-a [opus-5.5] 0.0 · 2s')
 })
 
 // The classic hooks sit beside every tool call: with nothing open they make no host call at all.
@@ -481,11 +481,11 @@ test('the status line has the status first, unpadded; the band pads it to its sl
   await $.turn.start(main())
   t.steps.push({ tools: ['Bash'] })
   await request($)
-  expect(t.statuses.at(-1)).toBe('Bash · tok/s: 0.0 [opus-5.5] · run: 0s · in: 1.0K · out: 300')
+  expect(t.statuses.at(-1)).toBe('Bash · tok/s: 0.0 [opus-5.5] · run: 0s · in: 1.0K · cache r: 0 · cache w: 0 · out: 300')
 
   t.surfaces = ['terminal']
   const ui = await mountBand($)
   await $.session.attach({ surface: 'terminal', clientId: 'terminal:default' })
   await t.clock.settle()
-  expect(await bandRows(ui)).toEqual([`${slot('Bash')}tok/s: 0.0 [opus-5.5] · run: 0s · in: 1.0K · out: 300`])
+  expect(await bandRows(ui)).toEqual([`${slot('Bash')}tok/s: 0.0 [opus-5.5] · run: 0s`, `${slot('total')}in: 1.0K · cache r: 0 · cache w: 0 · out: 300`])
 })

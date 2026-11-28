@@ -82,7 +82,7 @@ test('stop figure is exact over the whole request, with time to first token', as
   const { clock, stream } = script()
   const { ev, stops, events } = record()
   await drain(meter(stream(), clock, ev))
-  expect(stops).toEqual([{ sentAt: 0, endAt: 4000, firstAt: 1000, stopReason: 'end_turn', usage: { inTok: 86000, outTok: 300, tps: 75, model: 'claude-opus-5-5' } }])
+  expect(stops).toEqual([{ sentAt: 0, endAt: 4000, firstAt: 1000, stopReason: 'end_turn', usage: { inTok: 86000, outTok: 300, input: 1000, cacheRead: 85000, cacheWrite: 0, tps: 75, model: 'claude-opus-5-5' } }])
   expect(events.filter(e => e === 'end').length).toBe(1)
   expect(events.at(-1)).toBe('end')
 })

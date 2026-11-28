@@ -1,7 +1,7 @@
 {
   "name": "tok-speed",
-  "version": "0.6.0",
-  "description": "Live model output speed for Claude Code. Logs one line per main-loop model request (time, delta, input/output tokens, duration, TTFT, tok/s) to the transcript, and draws above the prompt what the main agent is doing (thinking, the tool it runs, subagents, background shells, done or stopped) with the latest tok/s, how long agents have run this session and the session token totals, tagged with the model (blue) and effort (gray) of the request that produced it, with one row per running subagent showing its speed and run time, and one summary line per subagent run. Run time and token totals carry across resume. Hosts without the band get the same readout as a plain status line.",
+  "version": "0.7.0",
+  "description": "Live model output speed for Claude Code. Logs one line per main-loop model request (time, delta, input/output tokens, duration, TTFT, tok/s) to the transcript, and draws above the prompt what the main agent is doing (thinking, the tool it runs, subagents, background shells, done or stopped) with the latest tok/s and how long agents have run this session, tagged with the model (blue) and effort (gray) of the request that produced it, a row of session totals (uncached input, cache read, cache write and output tokens, and the cost /cost estimates, in total and per model), one row per running subagent showing its speed and run time, and one summary line per subagent run. Run time, token totals and cost carry across resume. Hosts without the band get the same readout as a plain status line.",
   "author": {
     "name": "VinhLTT",
     "email": "vinhltt.dev@gmail.com"

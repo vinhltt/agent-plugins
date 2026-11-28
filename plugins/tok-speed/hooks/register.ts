@@ -2,16 +2,19 @@ import type { EngineInterface, Register } from 'claude-code'
 import { closeWait, loopGone, openWait, requestSent, requestStopped, toolEnded, toolSeen, turnEnded, turnStarted } from './agent-status.ts'
 import { bandTree } from './band.tsx'
 import { compact, modelTag, secs, stamp } from './format.ts'
-import { meter, type RequestFigure } from './meter.ts'
+import { meter, type RequestFigure, type RequestUsage } from './meter.ts'
 import type { Tag } from './readout.ts'
-import { now, pace, place, reconcile, render } from './readout-upkeep.ts'
+import { costMeasured, now, pace, place, pollCost, readCost, reconcile, render, stopCostPoll } from './readout-upkeep.ts'
 import { isRunning, pause, resume, start, stop } from './run-clock.ts'
 import { load, pending } from './session-totals.ts'
-import { type AgentRecord, ensure, type Listing, MAIN, newState, readout, type State, startOver, uniqueLabel } from './state.ts'
+import { type AgentRecord, addTokens, ensure, type Listing, MAIN, newState, readout, type State, startOver, uniqueLabel } from './state.ts'
 import { compaction, formAnswered, formOpened, permissionAsked, stopSeen, toolDone } from './status-hooks.ts'
 
 // A subagent's turns count toward the run once it is known to be one the readout shows.
 const counts = (rec: AgentRecord) => rec.label !== undefined && !rec.ignored
+
+// A request's tokens by kind, for the session's totals.
+const tokens = (u: RequestUsage) => ({ input: u.input, cacheRead: u.cacheRead, cacheWrite: u.cacheWrite, output: u.outTok })
 
 // The person's answer is not agent work: a question or a plan approval holds its loop's turn
 // until the call returns, however it returns, and shows on the main row meanwhile, whichever loop
@@ -122,6 +125,9 @@ export const register: Register = on => {
   // goes on in this process under another session, which starts from zero; done before the
   // write, so an agent that ends meanwhile counts in the new one.
   on('session.end', async ($, e, next) => {
+    // No reading of the ledger from here to main's next turn: the next session reads its own.
+    s.ended = true
+    stopCostPoll(s)
     const at = await now($, s)
     const p = pending(s)
     if (e.reason === 'clear' || e.reason === 'resume') {
@@ -150,6 +156,9 @@ export const register: Register = on => {
     // A start the clock could not time opens at the loop's first request instead.
     const at = await now($, s)
     if (e.agentId === undefined) {
+      // This turn's requests read the ledger themselves.
+      s.ended = false
+      stopCostPoll(s)
       s.lastMark = at
       if (at !== undefined) start(s.clock, MAIN, at)
       // Thinking from the start, so the slot never shows the last turn's outcome before the first
@@ -157,7 +166,8 @@ export const register: Register = on => {
       // request a moment later draws it there.
       turnStarted(s.status)
       if (!placing) render($, s)
-      // Not awaited: the request goes out without waiting on the store.
+      // Not awaited: the request goes out without waiting on the store. A stored cost is set against
+      // the ledger's first reading of the session, whenever the store answers.
       void load($, s, at).then(added => added && render($, s))
     } else {
       // Hidden until its first figure; the label found in an earlier run is kept.
@@ -209,6 +219,8 @@ export const register: Register = on => {
         // a wait whose answer went untimed: a request going out means the person has answered.
         sent: at => {
           s.now = at
+          // What the ledger grew before this request is no model's.
+          void readCost($, s)
           if (!rec.open || rec.startedAt === undefined) rec.startedAt = at
           rec.open = true
           if (counts(rec) && !isRunning(s.clock, id)) start(s.clock, id, at)
@@ -223,17 +235,21 @@ export const register: Register = on => {
           rec.liveTag = liveTag
           render($, s)
         },
-        // Subagents log one summary line per run, at turn.complete, not one per request.
+        // Subagents log one summary line per run, at turn.complete, not one per request. Their
+        // tokens count in the session's totals whether the agent has a row or not.
         stop: f => {
           s.now = f.endAt
           want()
           if (f.usage) {
+            addTokens(s, tokens(f.usage))
             rec.reqs++
             rec.inTok += f.usage.inTok
             rec.outTok += f.usage.outTok
             rec.reqMs += f.endAt - f.sentAt
             rec.tps = f.usage.tps
             rec.tpsTag = stopTag(f)
+            // The ledger holds this response by now: what it grew since the request went out is its model's.
+            void readCost($, s, rec.tpsTag.model || undefined)
           }
           rec.live = rec.liveTag = undefined
           render($, s)
@@ -251,6 +267,7 @@ export const register: Register = on => {
       // runs from its first request; a wait whose answer went untimed ends with it.
       sent: at => {
         s.now = at
+        void readCost($, s)
         if (!isRunning(s.clock, MAIN)) start(s.clock, MAIN, at)
         pace($, s)
         requestSent(s.status)
@@ -267,10 +284,10 @@ export const register: Register = on => {
         s.now = f.endAt
         if (f.usage) {
           const { inTok, outTok, tps } = f.usage
-          s.totalIn += inTok
-          s.totalOut += outTok
+          addTokens(s, tokens(f.usage))
           s.lastTps = tps
           s.lastTag = stopTag(f)
+          void readCost($, s, s.lastTag.model || undefined)
           const delta = s.lastMark === undefined ? '' : `  Δ ${secs(f.endAt - s.lastMark)}`
           const ttft = f.firstAt === undefined ? '' : `  ttft: ${secs(f.firstAt - f.sentAt)}`
           $.ui.log(
@@ -312,6 +329,13 @@ export const register: Register = on => {
   on('classic.ElicitationResult', ($, e, next) => formAnswered($, s, e, next))
   on('session.compact', ($, e, next) => compaction($, s, e, next))
 
+  // The engine pushes the ledger's figure after each main turn: applied in line with the reads,
+  // with no model, and passed on untouched.
+  on('session.measure', async ($, e, next) => {
+    void costMeasured($, s, e.cost)
+    return next(e)
+  })
+
   on('turn.complete', async ($, e, next) => {
     const id = e.agentId
     // Stopped before the hooks beneath run: their time is not the agent's, and a figure drawn
@@ -335,6 +359,9 @@ export const register: Register = on => {
         render($, s)
         // An agent whose end went unheard stops counting once main is done.
         void reconcile($, s)
+        // What the turn spent up to its end, then what the engine spends after it.
+        void readCost($, s)
+        pollCost($, s)
       } else await finish($, s, id, e.durationMs)
     }
   })

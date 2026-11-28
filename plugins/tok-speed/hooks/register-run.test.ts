@@ -218,7 +218,7 @@ test('a clock that rejects blocks no turn, and the figures come back with the re
   expect((await $.turn.complete(done())).text).toBe('')
   // Both ended at the last time read.
   expect(head(t.statuses.at(-1))).toBe('done')
-  expect(figures(t.statuses.at(-1))).toBe('tok/s: 0.0 [opus-5.5] · run: 3s · in: 1.0K · out: 300')
+  expect(figures(t.statuses.at(-1))).toBe('tok/s: 0.0 [opus-5.5] · run: 3s · in: 3.0K · cache r: 0 · cache w: 0 · out: 900')
 })
 
 test('an answered question returns what the tool returned, a failed one fails on, and the clock runs again after both', async ($, on) => {
@@ -405,14 +405,14 @@ test('as main ends, an agent the engine no longer runs stops counting and leaves
     await request($, id)
   }
   await t.clock.settle()
-  expect((await bandRows(ui)).length).toBe(1 + ids.length)
+  expect((await bandRows(ui)).length).toBe(2 + ids.length)
 
   t.agents = ids.flatMap((id, i) => (STATES[i] === 'absent' ? [] : [agent(id, `scout-${id}`, { status: STATES[i] as AgentStatus })]))
   await $.turn.complete(done())
   await t.clock.settle()
 
   const rows = await bandRows(ui)
-  expect(rows.slice(1).map(r => r.trim().split(' ')[0])).toEqual(['scout-a0', 'scout-a1', 'scout-a2'])
+  expect(rows.slice(2).map(r => r.trim().split(' ')[0])).toEqual(['scout-a0', 'scout-a1', 'scout-a2'])
 })
 
 test('agents that all ended unheard stop the run', async ($, on) => {
@@ -446,7 +446,7 @@ test('a list that fails ends nothing', async ($, on) => {
 
   const rows = await bandRows(ui)
   expect(runOf(rows[0])).toBe('3s')
-  expect(rows[1]).toBe('  scout-a [opus-5.5] 0.0 · 3s')
+  expect(rows[2]).toBe('  scout-a [opus-5.5] 0.0 · 3s')
 })
 
 test('a stuck agent is ended within a minute while main is idle', async ($, on) => {
@@ -481,7 +481,7 @@ test('a stuck agent is ended within a minute while main waits on the person', as
   await t.clock.advance(90_000)
 
   expect(runOf((await bandRows(ui))[0])).toBe('1m00s')
-  expect((await bandRows(ui)).length).toBe(1)
+  expect((await bandRows(ui)).length).toBe(2)
 })
 
 test('while main is at work the agents are not checked', async ($, on) => {
@@ -517,7 +517,7 @@ test('an agent woken while the list is on its way keeps its new turn', async ($,
 
   const rows = await bandRows(ui)
   expect(runOf(rows[0])).toBe('5s')
-  expect(rows[1]).toBe('  scout-a [opus-5.5] 0.0 · 4s')
+  expect(rows[2]).toBe('  scout-a [opus-5.5] 0.0 · 4s')
 })
 
 test('with no subagent turn open, main ending asks no list', async ($, on) => {

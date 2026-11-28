@@ -1,4 +1,4 @@
-// Text formatting shared by the log lines and the readout's model and effort tag.
+// Text formatting shared by the log lines and the readout: tokens, times, money, the model and effort tag.
 
 const pad = (n: number) => String(n).padStart(2, '0')
 
@@ -11,6 +11,10 @@ export const compact = (n: number) =>
   n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${(n / 1e3).toFixed(n >= 1e4 ? 0 : 1)}K` : String(n)
 
 export const secs = (ms: number) => `${(ms / 1000).toFixed(1)}s`
+
+// Dollars as /cost prints them, so the two compare digit for digit: two decimals past half a
+// dollar, four up to it.
+export const money = (usd: number) => (usd > 0.5 ? usd.toFixed(2) : usd.toFixed(4))
 
 // How long agents ran, cut down to the second: `45s`, `4m12s`, `1h12m`. From an hour on the
 // seconds go, so the field stays short on a long session.
