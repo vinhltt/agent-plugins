@@ -1,9 +1,9 @@
 {
   "algorithm": "sha256",
-  "generated_at": "2026-11-28T03:52:06.269Z",
+  "generated_at": "2026-12-24T13:55:17.442Z",
   "marketplace": {
-    "version": "1.13.0",
-    "checksum": "47f3aa5279cfff67da754543e9d497e0b28633791b38182632cd1b0718b76e7c"
+    "version": "1.13.1",
+    "checksum": "75e5954d41d8b19f8366de7a8236d806acdb8dd6ee222029bed8ce825948e809"
   },
   "plugins": {
     "backlog-tools": {
@@ -111,13 +111,13 @@
       }
     },
     "plugins-toolkit": {
-      "version": "1.4.0",
-      "checksum": "6a8b7d82d023b3468459f11e6523039bd04edd68774c855931daa8fe1426121b",
+      "version": "1.4.1",
+      "checksum": "6a2f1f9bf8830958c1f509f7ed59b48e77529359f156e363fe075f233ac576f2",
       "components": {
         "skills": {
           "plugin-bump": {
-            "version": "1.4.0",
-            "checksum": "86018e61f4a2c142877e5a4285835ae18dcab863bab59cc00d3d71b8db7a1196"
+            "version": "1.4.1",
+            "checksum": "ff42bb7cc78bcc56f18227019372c4370e43a5d968a7a03b5b0c7eb58964c77b"
           }
         }
       }
@@ -164,7 +164,7 @@
   "components": {},
   "files": {
     ".agent-plugins.json": "4c1fefed64238aa27511d4f51a0a7efccbfa701e24ad87b7a3f153403f1a16da",
-    ".claude-plugin/marketplace.json": "47f3aa5279cfff67da754543e9d497e0b28633791b38182632cd1b0718b76e7c",
+    ".claude-plugin/marketplace.json": "75e5954d41d8b19f8366de7a8236d806acdb8dd6ee222029bed8ce825948e809",
     ".claude/settings.json": "821a3cd5712932c1d917b9f42317be03286f24b68643a0dcd4506e20d3e593b4",
     ".claude/skills/agent-plugins-changelog/CHANGELOG.md": "5251fd296a4b48bdfa287ca45a8abe6468070cb84b73ff16aecb4571ac6bf3fc",
     ".claude/skills/agent-plugins-changelog/SKILL.md": "59e23da97a0cffa39789734e271599671b4e72dfbf122516f3006fff325b016c",
@@ -202,7 +202,7 @@
     ".claude/skills/skill-bump/tests/integration.test.ts": "1818a9685d057837264af672863a0631791e693fc6359922aadb35bc85b549ce",
     ".claude/skills/skill-bump/tests/verify.test.ts": "626ad0d79a628e9f6b2b992db83f185cc420228c417f3223449421ac83c5f59d",
     ".gitignore": "77e4fd8624b2efa68610b374c5fcf5475bf854b0d2ba049f1646ad9108f32e8a",
-    "CHANGELOG.md": "bf6b5320078d5012ee6ef39bcf64a80bd983881a5d767c01ba5d92909075c8c1",
+    "CHANGELOG.md": "bc562c0536c9d99106c977ded22759f84fa25bb01b059ee10c290487c632116e",
     "LICENSE": "05c3275b3133245fb474c341f5e7c89b25df27124b41d2639773ec0de03c3430",
     "README.md": "f49ef53c60ead2a5d5778e6ffc0de46f42bd62eb02efa6f40a6bb16763fe148f",
     "plugins/backlog-tools/.claude-plugin/plugin.json": "da4535ee29244d0d5bbaef595d976365b75504cf1d59db0cf3e573a3bb2f9b5f",
@@ -278,13 +278,13 @@
     "plugins/gh-official/.claude-plugin/plugin.json": "eb6486b926453a4772cd6dcd55093c15630c383c9a983ff273a33bd719f4324d",
     "plugins/gh-official/.sync-manifest.json": "8bd147f86d8e7c8b2e108e8fa7dd1e6fc8fa7d4e7e6d002301c2b04d829f21ad",
     "plugins/gh-official/skills/gh-cli/SKILL.md": "936a4a0c1f1357a5778fa1d572b254bf5b35c15322f72a9056faff62e32220de",
-    "plugins/plugins-toolkit/.claude-plugin/plugin.json": "6a8b7d82d023b3468459f11e6523039bd04edd68774c855931daa8fe1426121b",
-    "plugins/plugins-toolkit/.codex-plugin/plugin.json": "6a8b7d82d023b3468459f11e6523039bd04edd68774c855931daa8fe1426121b",
-    "plugins/plugins-toolkit/.cursor-plugin/plugin.json": "6a8b7d82d023b3468459f11e6523039bd04edd68774c855931daa8fe1426121b",
-    "plugins/plugins-toolkit/CHANGELOG.md": "fd0be5b664d0dc393f052780c8dc8c84ef10a908e0d31e4a1e687190357346c1",
+    "plugins/plugins-toolkit/.claude-plugin/plugin.json": "6a2f1f9bf8830958c1f509f7ed59b48e77529359f156e363fe075f233ac576f2",
+    "plugins/plugins-toolkit/.codex-plugin/plugin.json": "6a2f1f9bf8830958c1f509f7ed59b48e77529359f156e363fe075f233ac576f2",
+    "plugins/plugins-toolkit/.cursor-plugin/plugin.json": "6a2f1f9bf8830958c1f509f7ed59b48e77529359f156e363fe075f233ac576f2",
+    "plugins/plugins-toolkit/CHANGELOG.md": "633e5a80c469771c28186072e21aaea246959b24e7a1059fc72072cb47e0e48d",
     "plugins/plugins-toolkit/README.md": "612e04eb3ce8ace94bb48103a3fee675ab5498dda80eaac6880c6fc9db45b436",
-    "plugins/plugins-toolkit/skills/plugin-bump/CHANGELOG.md": "b70c51d56e7980f5e72727f1fa1a5c7b2f10ca809785c9b848554e4ec0669bdb",
-    "plugins/plugins-toolkit/skills/plugin-bump/SKILL.md": "86018e61f4a2c142877e5a4285835ae18dcab863bab59cc00d3d71b8db7a1196",
+    "plugins/plugins-toolkit/skills/plugin-bump/CHANGELOG.md": "b7d811e6cc3a005857c499a7aae76eb2a20e4193e9663cd9467464c9717e81e4",
+    "plugins/plugins-toolkit/skills/plugin-bump/SKILL.md": "ff42bb7cc78bcc56f18227019372c4370e43a5d968a7a03b5b0c7eb58964c77b",
     "plugins/plugins-toolkit/skills/plugin-bump/bun.lock": "26056c1cba9df69805efea87958fedd5d8701e2fb71b83df89ddf05315b9a69b",
     "plugins/plugins-toolkit/skills/plugin-bump/package.json": "e7c94d678043c887021a98b1a5733102eb7a6bc07932043e11cca7aabc124bc4",
     "plugins/plugins-toolkit/skills/plugin-bump/scripts/.gitkeep": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
@@ -295,7 +295,7 @@
     "plugins/plugins-toolkit/skills/plugin-bump/scripts/lib/agent-frontmatter.ts": "b15eace7e605bf49fbb1e1b53274c3ef278cc5dc57fa9289eae8c5cb420ee543",
     "plugins/plugins-toolkit/skills/plugin-bump/scripts/lib/changelog-helpers.ts": "947eba29822c810ded2f2c34dc682045f22a0363f944b4c4c27b0931cb4a07d8",
     "plugins/plugins-toolkit/skills/plugin-bump/scripts/lib/component-discovery.ts": "f45d5bf88e32daa1c775f6c1a42b3711d1bbd9f2511145d03be3e0b410c6408e",
-    "plugins/plugins-toolkit/skills/plugin-bump/scripts/lib/default-excludes.ts": "734e82457ad203b598d17f86f1109e27c3c3d3f2fb278b1568cec7e403a301e7",
+    "plugins/plugins-toolkit/skills/plugin-bump/scripts/lib/default-excludes.ts": "fd3856129ef88abfaadd2982a3afdfb2869178535f1b66ad16d177b90de79084",
     "plugins/plugins-toolkit/skills/plugin-bump/scripts/lib/frontmatter.ts": "1b837c0f0316e948f13a0ed7a134dbe08f3198cf952caf70018d3dfa6755827c",
     "plugins/plugins-toolkit/skills/plugin-bump/scripts/lib/git-helpers.ts": "c5e83fe98c1fed0eaff9f709102cae89d2b1c4c1edc825f1bf8ba5cc7fa619fb",
     "plugins/plugins-toolkit/skills/plugin-bump/scripts/lib/known-abort.ts": "3091a854da4cf4594d466d656728eada087b6f215977c50cf5d7b0c0109a46ef",
@@ -307,11 +307,11 @@
     "plugins/plugins-toolkit/skills/plugin-bump/tests/agent-frontmatter.test.ts": "d0e8ab0c10fc4aa947d71e5b051adfd6cb3b1721890188601ad5e9d5ae142ac9",
     "plugins/plugins-toolkit/skills/plugin-bump/tests/bump-rules.test.ts": "989f662a605bf2c97a3f2f1064a3ac4cb1d1b36b4ae6733a3e2692863630cdf4",
     "plugins/plugins-toolkit/skills/plugin-bump/tests/changelog-writer.test.ts": "c98de69b91fe1d71c14443ce16deb550366e3ea6e8114f49ae3d39a627289070",
-    "plugins/plugins-toolkit/skills/plugin-bump/tests/collect-diff-data.test.ts": "51d08af97b73ee766fda9bd74d8984d97e34d96246dec76563775cd7f813f20a",
+    "plugins/plugins-toolkit/skills/plugin-bump/tests/collect-diff-data.test.ts": "cffdbee351a1f79666baef6d3d54eeaf85d4ca20c4c11edc7937b22a549509a6",
     "plugins/plugins-toolkit/skills/plugin-bump/tests/component-discovery.test.ts": "0788d7154c46260f5b1e4d2ef3af716c9166190edeefae3001dbe3f276e046eb",
     "plugins/plugins-toolkit/skills/plugin-bump/tests/concurrent.test.ts": "5e31a5455400ac9f863322fdb61918a8f82cce4a35a6950ab54cd9f3ff8be08b",
     "plugins/plugins-toolkit/skills/plugin-bump/tests/frontmatter.test.ts": "720ae79b910aaecf2f9f4bf954b96b5150b750784c67893c13501d26216e0a99",
-    "plugins/plugins-toolkit/skills/plugin-bump/tests/git-helpers.test.ts": "cc4da635cdc8a7abbd095411bb7420f45751906b227f1f46bb2fbed1b08fc5cc",
+    "plugins/plugins-toolkit/skills/plugin-bump/tests/git-helpers.test.ts": "43b4ec8e47d03504c0171d6cf7334e378e6a24edafd88cf5477ecc79d2472458",
     "plugins/plugins-toolkit/skills/plugin-bump/tests/integration.test.ts": "b0a88ea41573bd00f08c6f1c41731f7dd145ff909c7e7fe23729b2467ef1ead1",
     "plugins/plugins-toolkit/skills/plugin-bump/tests/manifest-targets.test.ts": "b7ff6092dfa489315af739e889f10cd495fd7f33b7878a1a1a32ec9b1055958f",
     "plugins/plugins-toolkit/skills/plugin-bump/tests/verify.test.ts": "97d59ecaf931bce0a9c21a427302998446c8fef0fe3b89b1939af35735f05f94",

@@ -2,7 +2,7 @@
 name: plugin-bump
 description: Per-plugin version bumper. Targets 1 plugin folder, auto-derives semver from git diff (max-wins D=major A=minor M/R/C=patch), cascades version to changed components only (skills/agents/commands/hooks), generates CHANGELOG.md, verifies via 4-check DoD.
 metadata:
-  version: 1.4.0
+  version: 1.4.1
   author: vinhltt
   scope: per-plugin
 ---
@@ -68,6 +68,8 @@ bun plugins/plugins-toolkit/skills/plugin-bump/scripts/run.ts \
 | M / R / C | patch |
 
 Max-wins across all changed files in the plugin diff. A single deleted file → major, even if 10 other files were only modified.
+
+Files under the plugin's `scripts/chunks/` (bundler-generated chunks with hashed names) do not count toward the bump level, because the entry files that import them already carry the change.
 
 ## What gets updated
 

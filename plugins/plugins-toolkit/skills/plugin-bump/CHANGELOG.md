@@ -1,3 +1,8 @@
+## [1.4.1] - 2026-12-24
+
+### Changed
+- plugin-bump no longer counts files under a plugin's `scripts/chunks/` (bundler chunks with hashed names) toward the bump level, so a bundle rebuild bumps patch instead of a false major
+
 ## [1.4.0] - 2026-05-30
 
 ### Added

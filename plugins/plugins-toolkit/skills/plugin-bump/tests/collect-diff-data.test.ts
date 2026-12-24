@@ -3,6 +3,7 @@
 
 import { test, expect, describe, beforeEach, afterEach } from 'bun:test';
 import { detectBootstrap, collectDiff, expandSkillSubdirPaths } from '../scripts/collect-diff-data';
+import { inferBump } from '../scripts/bump-rules';
 
 let TMP: string;
 
@@ -74,6 +75,24 @@ describe('collectDiff', () => {
     const result = await collectDiff(plugin, 'HEAD~1..HEAD', TMP);
     expect(result.entries.length).toBe(1);
     expect(result.entries[0]?.status).toBe('M');
+  });
+
+  test('rebuilt hashed chunk (old deleted, new added) → patch, not major', async () => {
+    const plugin = `${TMP}/plugin`;
+    await Bun.write(`${plugin}/scripts/index.js`, 'import "./chunks/a-h1.js";');
+    await Bun.write(`${plugin}/scripts/chunks/a-h1.js`, 'export const first = 1;');
+    await runGit(['add', '.'], TMP);
+    await runGit(['commit', '-q', '-m', 'init'], TMP);
+
+    await runGit(['rm', '-q', 'plugin/scripts/chunks/a-h1.js'], TMP);
+    await Bun.write(`${plugin}/scripts/chunks/a-h2.js`, 'function unrelated(input) {\n  return [input, input];\n}\n');
+    await Bun.write(`${plugin}/scripts/index.js`, 'import "./chunks/a-h2.js";');
+    await runGit(['add', '.'], TMP);
+    await runGit(['commit', '-q', '-m', 'rebuild'], TMP);
+
+    const { entries } = await collectDiff(plugin, 'HEAD~1..HEAD', TMP);
+    expect(entries).toEqual([{ status: 'M', path: 'scripts/index.js' }]);
+    expect(inferBump(entries.map(e => e.status))).toBe('patch');
   });
 
   test('resolves anchor automatically when --since absent', async () => {

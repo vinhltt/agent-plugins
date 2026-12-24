@@ -84,6 +84,12 @@ describe('isExcluded', () => {
   test('regular ts file not excluded', () => {
     expect(isExcluded('scripts/run.ts')).toBe(false);
   });
+
+  test('plugin-root bundle chunks are excluded, nested chunks dirs are not', () => {
+    expect(isExcluded('scripts/chunks/archive-abc.js')).toBe(true);
+    expect(isExcluded('scripts/index.js')).toBe(false);
+    expect(isExcluded('skills/x/scripts/chunks/a.js')).toBe(false);
+  });
 });
 
 describe('parseDiffOutput', () => {
@@ -103,6 +109,11 @@ describe('parseDiffOutput', () => {
     const out = 'A\tskill/new.ts\nM\tskill/run.ts\nD\tskill/old.ts\n';
     const e = parseDiffOutput(out, 'skill');
     expect(e.map(x => x.status).sort()).toEqual(['A', 'D', 'M']);
+  });
+
+  test('rename between bundle chunks filtered out', () => {
+    const e = parseDiffOutput('R099\tplugin/scripts/chunks/a-h1.js\tplugin/scripts/chunks/a-h2.js\n', 'plugin');
+    expect(e).toEqual([]);
   });
 
   test('CHANGELOG.md M filtered out', () => {
