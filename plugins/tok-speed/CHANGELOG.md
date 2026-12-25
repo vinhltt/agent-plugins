@@ -4,6 +4,17 @@ All notable changes to this plugin will be documented in this file.
 
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), Semver.
 
+## [0.8.0] - 2026-12-25
+
+### Added
+- Context and limits row under the main row: the model and effort, the context used against the window Claude Code compacts at, and what is used of the 5-hour and weekly limits with the time until each resets (Opus 5.5(high) 125.3k/500k tokens (25%)  ⌛ 5h 13% (46m)  wk 10% (5d))
+- The context and each limit have a color of their own by the percentage shown: green up to 50%, yellow past 50%, red past 80%
+- The time until a reset moves once a minute on the band while nothing runs; a limit past its reset is left out until a response reports the new window
+
+### Changed
+- Plain status line: the context and limits join the main readout by · ahead of the totals
+- The band is one row taller once the engine reports a context or a limit; without either (nothing reported yet) it stays as it was
+
 ## [0.7.0] - 2026-11-28
 
 ### Added

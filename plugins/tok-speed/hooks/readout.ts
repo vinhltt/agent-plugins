@@ -1,10 +1,11 @@
-// The readout as data: one row for the main loop, one for the session's totals, one per subagent
-// shown, each row a run of spans that says what every piece of text is. The status line joins the
-// text; the band above the prompt colors the status, the model and the effort. Pure: no `$`
-// reaches this module.
+// The readout as data: one row for the main loop, one for how full its context and the account's
+// rate limits are, one for the session's totals, one per subagent shown, each row a run of spans
+// that says what every piece of text is. The status line joins the text; the band above the prompt
+// colors the status, the model, the effort and the levels. Pure: no `$` reaches this module.
 import type { Family, Status } from './agent-status.ts'
-import { compact, dur, effortLabel, money } from './format.ts'
+import { compact, countdown, dur, effortLabel, modelName, money, tokenCount } from './format.ts'
 import type { CostFigure } from './session-cost.ts'
+import type { LimitsFigure } from './session-limits.ts'
 
 // What a figure is tagged with: the model that made it and the effort its request asked for.
 // One per request, never changed after, so a restored figure can share its tag.
@@ -13,8 +14,15 @@ export interface Tag {
   effort?: string | number
 }
 
-// A status carries its family, so the band can color it; the other roles have one color each.
-export type Span = { text: string; role: 'model' | 'effort' | 'rest' } | { text: string; role: 'status'; family: Family }
+// How much of something limited is used.
+export type Level = 'low' | 'mid' | 'high'
+
+// A status carries its family and a limit its level, so the band can color them; the other roles
+// have one color each.
+export type Span =
+  | { text: string; role: 'model' | 'effort' | 'rest' }
+  | { text: string; role: 'status'; family: Family }
+  | { text: string; role: 'limit'; level: Level }
 
 export type Row = Span[]
 
@@ -22,6 +30,7 @@ export type Row = Span[]
 // the totals' row, which the status line joins to the main one.
 export interface Readout {
   main?: Row
+  limits?: Row // only beside a main figure
   totals?: Row // only beside a main figure
   agents: Row[]
 }
@@ -83,6 +92,32 @@ export const mainRow = (m: MainFigure): Row => [
   ...(m.runMs === undefined ? [] : [rest(` · run: ${dur(m.runMs)}`)]),
 ]
 
+// By the whole percentage shown, so the color never contradicts the number beside it.
+export const levelOf = (percent: number): Level => (percent > 80 ? 'high' : percent > 50 ? 'mid' : 'low')
+
+const limitSpan = (text: string, percent: number): Span => ({ text, role: 'limit', level: levelOf(percent) })
+
+// Main's model and effort, how full its context is, then what is used of each rate-limit window and
+// how long until it resets: `Opus 5.5(high) 125.3k/500k tokens (25%)  ⌛ 5h 13% (46m)  wk 10% (5d)`.
+// What is not known is left out, never shown as zero.
+export const limitsRow = ({ context, windows }: LimitsFigure, tag?: Tag): Row => {
+  const effort = effortLabel(tag?.effort)
+  const head: Row = []
+  if (tag?.model) {
+    head.push({ text: modelName(tag.model), role: 'model' })
+    if (effort !== undefined) head.push({ text: `(${effort})`, role: 'effort' })
+  }
+  if (context) {
+    if (head.length) head.push(rest(' '))
+    head.push(limitSpan(`${tokenCount(context.tokens)}/${tokenCount(context.window)} tokens (${context.percent}%)`, context.percent))
+  }
+  const limits = windows.flatMap((w, i): Row => [
+    rest(i === 0 ? '⌛ ' : '  '),
+    limitSpan(`${w.label} ${w.percent}%${w.leftMs === undefined ? '' : ` (${countdown(w.leftMs)})`}`, w.percent),
+  ])
+  return [...head, ...(head.length && limits.length ? [rest('  ')] : []), ...limits]
+}
+
 // A part that shows as nothing but zeros at the precision money is shown in.
 const isZero = (usd: number) => /^[0.]+$/.test(money(usd))
 
@@ -115,11 +150,11 @@ export const agentRow = (a: AgentFigure): Row => {
 
 export const rowText = (row: Row) => row.map(s => s.text).join('')
 
-// The one-line form, for a host with no band: the main readout with the totals joined on by ` · `,
-// then the subagents, each apart by `│`, since `·` already parts the fields inside a row.
+// The one-line form, for a host with no band: the main readout with the limits and the totals joined
+// on by ` · `, then the subagents, each apart by `│`, since `·` already parts the fields inside a row.
 // Undefined when there is nothing to show.
 export const plainText = (r: Readout) => {
-  const main = r.main && [r.main, ...(r.totals ? [r.totals] : [])].map(rowText).join(' · ')
+  const main = r.main && [r.main, r.limits, r.totals].filter(row => row !== undefined).map(rowText).join(' · ')
   const segs = [...(main ? [main] : []), ...r.agents.map(rowText)]
   return segs.length ? segs.join(' │ ') : undefined
 }

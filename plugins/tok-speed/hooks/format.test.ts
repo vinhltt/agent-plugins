@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { dur, effortLabel, modelTag, money } from './format.ts'
+import { countdown, dur, effortLabel, modelName, modelTag, money, tokenCount } from './format.ts'
 
 const cases: [id: string, tag: string][] = [
   ['claude-opus-5-5', 'opus-5.5'],
@@ -66,4 +66,46 @@ test('money reads as /cost prints it: four decimals up to half a dollar, two pas
   expect(money(0.5)).toBe('0.5000')
   expect(money(0.5001)).toBe('0.50')
   expect(money(4.214)).toBe('4.21')
+})
+
+test('tokenCount keeps one decimal, none where it is zero', () => {
+  const counts: [n: number, text: string][] = [
+    [0, '0'],
+    [999, '999'],
+    [1_000, '1k'],
+    [125_300, '125.3k'],
+    [500_000, '500k'],
+    [999_949, '999.9k'],
+    [999_950, '1M'],
+    [1_000_000, '1M'],
+    [1_250_000, '1.3M'],
+  ]
+  for (const [n, text] of counts) expect(tokenCount(n)).toBe(text)
+})
+
+test('countdown reads in minutes, hours and minutes, then days', () => {
+  const MIN = 60_000
+  const times: [ms: number, text: string][] = [
+    [1, '<1m'],
+    [MIN - 1, '<1m'],
+    [MIN, '1m'],
+    [46 * MIN + 59_000, '46m'],
+    [60 * MIN, '1h'],
+    [90 * MIN, '1h30m'],
+    [24 * 60 * MIN - 1, '23h59m'],
+    [24 * 60 * MIN, '1d'],
+    [5.9 * 24 * 60 * MIN, '5d'],
+  ]
+  for (const [ms, text] of times) expect(countdown(ms)).toBe(text)
+})
+
+test('modelName writes a tag out as a name, and leaves one of another shape', () => {
+  const names: [tag: string, name: string][] = [
+    ['opus-5.5', 'Opus 5.5'],
+    ['opus-4', 'Opus 4'],
+    ['opus', 'Opus'],
+    ['gpt-4o', 'gpt-4o'],
+    ['', ''],
+  ]
+  for (const [tag, name] of names) expect(modelName(tag)).toBe(name)
 })

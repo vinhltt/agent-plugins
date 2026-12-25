@@ -2,9 +2,10 @@
 // the engine lets `$` reach only functions declared at a module's top level, which take the state.
 import type { Timer } from 'claude-code'
 import { MAIN, newStatusState, resetStatus, type StatusState, statusOf } from './agent-status.ts'
-import { agentRow, mainRow, type Readout, statusRow, type Tag, type Tokens, totalsRow } from './readout.ts'
+import { agentRow, limitsRow, mainRow, type Readout, statusRow, type Tag, type Tokens, totalsRow } from './readout.ts'
 import { newRunClock, rebase, type RunClock, runMs } from './run-clock.ts'
 import { costFigure, type CostState, newCost, resetCost } from './session-cost.ts'
+import { contextEmptied, limitsFigure, type LimitsState, newLimits } from './session-limits.ts'
 
 const LABEL_MAX = 20
 
@@ -47,6 +48,10 @@ export interface State {
   totals: Tokens
   // What the session has cost, from the engine's ledger, and each model's part.
   cost: CostState
+  // How full the context and the account's rate-limit windows are, as last read.
+  limits: LimitsState
+  // Redraws the time until a rate-limit window resets while no loop is busy.
+  countdown?: Timer
   // Reads the ledger a while after main's turn, for what the engine spends once it is over.
   costPoll?: Timer
   ended?: boolean // the session ended, and main's next turn has not started yet: no cost is read
@@ -99,7 +104,7 @@ const noTokens = (): Tokens => ({ input: 0, cacheRead: 0, cacheWrite: 0, output:
 // The one place the readout is composed: every event writes state, then renders.
 // A subagent shows from its first figure until its run ends, and only once it has a label.
 // Run figures need a time read: before the first, neither row has one. A status with no main
-// figure yet is a main row of its own; the totals show beside main's first figure.
+// figure yet is a main row of its own; the limits and the totals show beside main's first figure.
 export const readout = (s: State): Readout => {
   const shown = [...s.running]
     .map(id => s.agents.get(id))
@@ -109,6 +114,7 @@ export const readout = (s: State): Readout => {
     )
   // Counted from the rows shown, so `agents n` and the rows under it always agree.
   const status = statusOf(s.status, shown.length)
+  const limits = s.mainTps === undefined ? undefined : limitsFigure(s.limits, s.now)
   return {
     main:
       s.mainTps === undefined
@@ -119,6 +125,7 @@ export const readout = (s: State): Readout => {
             tag: s.mainTag,
             runMs: s.now === undefined ? undefined : runMs(s.clock, s.now),
           }),
+    limits: limits && limitsRow(limits, s.mainTag),
     totals: s.mainTps === undefined ? undefined : totalsRow({ tokens: s.totals, cost: costFigure(s.cost) }),
     agents: shown.map(r =>
       agentRow({ ...r, runMs: s.now === undefined || r.startedAt === undefined ? undefined : Math.max(0, s.now - r.startedAt) }),
@@ -141,6 +148,7 @@ export const startOver = (s: State, at: number | undefined) => {
   rebase(s.clock, at)
   s.totals = noTokens()
   resetCost(s.cost)
+  contextEmptied(s.limits)
   s.mainTps = s.lastTps = s.mainTag = s.lastTag = undefined
   resetStatus(s.status)
 }
@@ -148,6 +156,7 @@ export const startOver = (s: State, at: number | undefined) => {
 export const newState = (): State => ({
   totals: noTokens(),
   cost: newCost(),
+  limits: newLimits(),
   inBand: false,
   asks: 0,
   loads: 0,

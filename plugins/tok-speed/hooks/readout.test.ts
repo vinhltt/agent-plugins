@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { agentRow, mainRow, plainText, rowText, type Span, statusRow, totalsRow } from './readout.ts'
+import { agentRow, levelOf, limitsRow, mainRow, plainText, rowText, type Span, statusRow, totalsRow } from './readout.ts'
 
 const main = { tps: '82.4', tag: { model: 'opus-5.5', effort: 'xhigh' }, runMs: 4_332_000 }
 const tokens = { input: 165_000, cacheRead: 1_200_000, cacheWrite: 90_000, output: 2_900 }
@@ -112,5 +112,45 @@ test('the plain line carries the cost with the totals, ahead of the subagents', 
   const totals = totalsRow({ tokens: { input: 210_000, cacheRead: 1_200_000, cacheWrite: 90_000, output: 13_000 }, cost })
   expect(plainText({ main: row, totals, agents: [a] })).toBe(
     'think · tok/s: 84.9 [opus-5.5(high)] · run: 1h12m · in: 210K · cache r: 1.2M · cache w: 90K · out: 13K · ~$4.21 (opus-5.5 ~$3.90 · haiku-5.5 ~$0.2500 · other ~$0.0600) │ scout-auth [haiku-5.5] 61.2 · 2m05s',
+  )
+})
+
+const context = { tokens: 125_300, window: 500_000, percent: 25 }
+const windows = [
+  { label: '5h', percent: 13, leftMs: 46 * 60_000 },
+  { label: 'wk', percent: 10, leftMs: 5 * 24 * 3600_000 },
+]
+
+test('the limits row names the model and effort, the context used, then each window used and the time to its reset', () => {
+  const row = limitsRow({ context, windows }, { model: 'opus-5.5', effort: 'high' })
+  expect(rowText(row)).toBe('Opus 5.5(high) 125.3k/500k tokens (25%)  ⌛ 5h 13% (46m)  wk 10% (5d)')
+  expect(roles(row)).toEqual([
+    ['model', 'Opus 5.5'],
+    ['effort', '(high)'],
+    ['limit', '125.3k/500k tokens (25%)'],
+    ['limit', '5h 13% (46m)'],
+    ['limit', 'wk 10% (5d)'],
+  ])
+})
+
+test('the limits row leaves out what is not known, with no separator astray', () => {
+  const tag = { model: 'opus-5.5', effort: 'high' }
+  expect(rowText(limitsRow({ context, windows: [] }, tag))).toBe('Opus 5.5(high) 125.3k/500k tokens (25%)')
+  expect(rowText(limitsRow({ windows }, tag))).toBe('Opus 5.5(high)  ⌛ 5h 13% (46m)  wk 10% (5d)')
+  expect(rowText(limitsRow({ windows: [windows[1]!] }))).toBe('⌛ wk 10% (5d)')
+  expect(rowText(limitsRow({ context, windows: [] }))).toBe('125.3k/500k tokens (25%)')
+  expect(rowText(limitsRow({ windows: [{ label: '5h', percent: 7 }] }, { model: 'opus-5.5' }))).toBe('Opus 5.5  ⌛ 5h 7%')
+})
+
+test('a level is low up to 50%, mid up to 80%, high past it, each part of the row by its own', () => {
+  expect([0, 50, 51, 80, 81, 100, 120].map(levelOf)).toEqual(['low', 'low', 'mid', 'mid', 'high', 'high', 'high'])
+  const row = limitsRow({ context: { ...context, percent: 81 }, windows: [{ label: '5h', percent: 51 }, { label: 'wk', percent: 50 }] })
+  expect(row.flatMap(s => (s.role === 'limit' ? [s.level] : []))).toEqual(['high', 'mid', 'low'])
+})
+
+test('the plain line has the limits between the main readout and the totals', () => {
+  const limits = limitsRow({ context, windows }, { model: 'opus-5.5', effort: 'xhigh' })
+  expect(plainText({ main: mainRow(main), limits, totals: totalsRow({ tokens }), agents: [] })).toBe(
+    'tok/s: 82.4 [opus-5.5(xhigh)] · run: 1h12m · Opus 5.5(xhigh) 125.3k/500k tokens (25%)  ⌛ 5h 13% (46m)  wk 10% (5d) · in: 165K · cache r: 1.2M · cache w: 90K · out: 2.9K',
   )
 })

@@ -25,6 +25,22 @@ export const dur = (ms: number) => {
   return `${Math.floor(s / 3600)}h${pad(Math.floor(s / 60) % 60)}m`
 }
 
+// Tokens in use against a window, finer than `compact`: `125.3k`, `500k`, `1M`.
+export const tokenCount = (n: number) => {
+  // From here on one decimal of a thousand would read `1000k`.
+  const [value, unit] = n >= 999_950 ? [n / 1e6, 'M'] : n >= 1e3 ? [n / 1e3, 'k'] : [n, '']
+  return `${value.toFixed(1).replace(/\.0$/, '')}${unit}`
+}
+
+// How long until a window resets: `46m`, `1h30m`, `5d`. Cut down to the unit shown.
+export const countdown = (ms: number) => {
+  const m = Math.floor(ms / 60_000)
+  if (m < 1) return '<1m'
+  if (m < 60) return `${m}m`
+  if (m < 24 * 60) return `${Math.floor(m / 60)}h${m % 60 ? `${m % 60}m` : ''}`
+  return `${Math.floor(m / (24 * 60))}d`
+}
+
 // A version part is one or two digits; a snapshot date has eight.
 const VERSION_PART = /^\d{1,2}$/
 
@@ -51,6 +67,14 @@ export const modelTag = (id: string) => {
   const version = [...parts.slice(0, i), ...rest.slice(j)].join('.')
   if (!family) return s
   return version ? `${family}-${version}` : family
+}
+
+// A model tag written out as a name: `opus-5.5` is `Opus 5.5`. A tag of another shape stays as it is.
+export const modelName = (tag: string) => {
+  const m = /^([a-z]+(?:-[a-z]+)*)(?:-(\d+(?:\.\d+)*))?$/.exec(tag)
+  if (!m) return tag
+  const family = m[1]!.split('-').map(w => w[0]!.toUpperCase() + w.slice(1)).join(' ')
+  return m[2] ? `${family} ${m[2]}` : family
 }
 
 // A request's effort for the tag: a level as named (`high`), a token budget shortened (`32K`).

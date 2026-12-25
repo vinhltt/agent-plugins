@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.14.0] - 2026-12-25
+
+### Added
+
+- tok-speed: a row under the main row says how much is used of what runs out: `Opus 5.5(high) 125.3k/500k tokens (25%)  ⌛ 5h 13% (46m)  wk 10% (5d)`. It names the model and effort, the context used against the window Claude Code compacts at (the model's own, or a smaller `autoCompactWindow`), then what is used of the 5-hour and weekly limits and how long until each resets. The context and each limit have a color of their own: green up to 50%, yellow past 50%, red past 80%.
+- tok-speed: the figures come from `$.session.usage()`, with no request of its own. What is not known is left out, never shown as zero: the limits off a subscription, the context after a compaction or `/clear`, a limit past its reset. The time until a reset moves once a minute on the band while nothing runs.
+
+### Changed
+
+- tok-speed v0.8.0: the band is one row taller once the engine reports a context or a limit; on the plain status line the context and limits join the main readout by ` · `, ahead of the totals. The other rows and the transcript log lines are unchanged.
+- Marketplace + README: tok-speed description names the context and the limits.
+
 ## [1.13.1] - 2026-12-24
 
 ### Changed

@@ -5,6 +5,7 @@
 import type { ClassicEventOf, ClassicResultOf, EngineInterface, SessionCompactInput, SessionCompactResult } from 'claude-code'
 import { backgroundSeen, closeForm, MAIN, openForm, openPermit, startDeciding, stopDeciding, toolEnded } from './agent-status.ts'
 import { render } from './readout-upkeep.ts'
+import { contextEmptied } from './session-limits.ts'
 import { addTokens, type State } from './state.ts'
 
 type Event<K extends keyof ClassicEventOf & keyof ClassicResultOf> = (e: ClassicEventOf[K]) => Promise<ClassicResultOf[K]>
@@ -134,8 +135,11 @@ export async function compaction(
     }
   }
   quietly(() => {
-    const u = r?.skip === undefined ? r?.usage : undefined
-    if (!u) return
+    if (r?.skip !== undefined) return
+    // What the context held is gone; how full it is now comes with the next response.
+    if (shows) contextEmptied(s.limits)
+    const u = r?.usage
+    if (!u) return shows ? render($, s) : undefined
     addTokens(s, { input: u.input_tokens, cacheRead: u.cache_read_input_tokens, cacheWrite: u.cache_creation_input_tokens, output: u.output_tokens })
     render($, s)
   })

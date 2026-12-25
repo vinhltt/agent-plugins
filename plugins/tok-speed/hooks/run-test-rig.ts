@@ -2,7 +2,7 @@
 // moves it, requests that take no time, waits on the person, agents, surfaces, a session id, a store,
 // the cost ledger, the classic events and compactions, all scripted from the test. What is timed is
 // turns and waits, spaced out by moving the clock.
-import type { AgentInfo, On, RenderSurface, SessionCost, SessionEndReason, TurnCompleteInput, TurnStepChunk, TurnStepInput, TurnStepResult, TurnStepStopChunk } from 'claude-code'
+import type { AgentInfo, On, RenderSurface, SessionContextUsage, SessionCost, SessionEndReason, SessionRateLimit, TurnCompleteInput, TurnStepChunk, TurnStepInput, TurnStepResult, TurnStepStopChunk } from 'claude-code'
 import { type Engine, mock } from 'claude-code/testing'
 import { SLOT } from './agent-status.ts'
 
@@ -66,9 +66,18 @@ export const beneath = (on: On, sleep: (ms: number) => Promise<void>, opts: Engi
     // How long a compaction takes beneath, and whether it throws.
     compactMs: 0,
     compactFails: false,
+    // Whether the bottom vetoes a compaction.
+    compactSkips: false,
     // The ledger $.session.usage() answers from, as it stands when asked; undefined answers with no
     // cost, as a host that keeps none. How long each call (0-based) takes, and how many were made.
     ledger: opts.ledger === undefined ? undefined : ({ usd: opts.ledger } as SessionCost | undefined),
+    // The context window's fill and the rate-limit windows it answers with the cost.
+    context: { window: 200_000 } as SessionContextUsage,
+    // The window it compacts at, told only by a call that asks for the breakdown, and how many asked.
+    compactWindow: undefined as number | undefined,
+    breakdowns: 0,
+    breakdownMs: (_call: number) => 0,
+    rateLimits: [] as SessionRateLimit[],
     usageMs: (_call: number) => 0,
     usageCalls: 0,
   }
@@ -120,12 +129,19 @@ export const beneath = (on: On, sleep: (ms: number) => Promise<void>, opts: Engi
     return { text: '' }
   })
   if (opts.ledger !== undefined) {
-    on('session.usage', async () => {
+    on('session.usage', async (_$, e) => {
+      if (e.breakdown) {
+        const { context, compactWindow } = t
+        const ms = t.breakdownMs(t.breakdowns++)
+        if (ms) await sleep(ms)
+        return { value: { startedAt: 0, context: { ...context, ...(compactWindow ? { breakdown: { rawMaxTokens: compactWindow } } : {}) }, rateLimits: [] } } as never
+      }
       const call = t.usageCalls++
       const cost = t.ledger && { ...t.ledger }
+      const { context, rateLimits } = t
       const ms = t.usageMs(call)
       if (ms) await sleep(ms)
-      return { value: { startedAt: 0, context: { window: 200_000 }, rateLimits: [], ...(cost ? { cost } : {}) } } as never
+      return { value: { startedAt: 0, context, rateLimits, ...(cost ? { cost } : {}) } } as never
     })
   }
   on('session.measure', (_$, e) => ({ changed: e.changed }))
@@ -147,6 +163,7 @@ export const beneath = (on: On, sleep: (ms: number) => Promise<void>, opts: Engi
   on('session.compact', async (_$, e) => {
     if (t.compactMs) await sleep(t.compactMs)
     if (t.compactFails) throw new Error('compaction failed')
+    if (t.compactSkips) return { skip: 'vetoed' } as never
     return { messages: e.messages } as never
   })
   on('tool.call', async () => {

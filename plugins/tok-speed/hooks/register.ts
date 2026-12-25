@@ -4,7 +4,7 @@ import { bandTree } from './band.tsx'
 import { compact, modelTag, secs, stamp } from './format.ts'
 import { meter, type RequestFigure, type RequestUsage } from './meter.ts'
 import type { Tag } from './readout.ts'
-import { costMeasured, now, pace, place, pollCost, readCost, reconcile, render, stopCostPoll } from './readout-upkeep.ts'
+import { costMeasured, now, pace, place, pollCost, readCost, readWindow, reconcile, render, stopCostPoll } from './readout-upkeep.ts'
 import { isRunning, pause, resume, start, stop } from './run-clock.ts'
 import { load, pending } from './session-totals.ts'
 import { type AgentRecord, addTokens, ensure, type Listing, MAIN, newState, readout, type State, startOver, uniqueLabel } from './state.ts'
@@ -169,6 +169,7 @@ export const register: Register = on => {
       // Not awaited: the request goes out without waiting on the store. A stored cost is set against
       // the ledger's first reading of the session, whenever the store answers.
       void load($, s, at).then(added => added && render($, s))
+      void readWindow($, s)
     } else {
       // Hidden until its first figure; the label found in an earlier run is kept.
       const rec = ensure(s, e.agentId)
@@ -268,7 +269,10 @@ export const register: Register = on => {
       sent: at => {
         s.now = at
         void readCost($, s)
-        if (!isRunning(s.clock, MAIN)) start(s.clock, MAIN, at)
+        if (!isRunning(s.clock, MAIN)) {
+          start(s.clock, MAIN, at)
+          void readWindow($, s)
+        }
         pace($, s)
         requestSent(s.status)
         render($, s)

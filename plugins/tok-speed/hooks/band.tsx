@@ -1,9 +1,9 @@
-// The readout drawn in the band above the prompt: the main row first, the session's totals under
-// it, then one row per subagent shown, the status, the model and the effort in colors of their
-// own. Pure: the element table comes in from the hook, so no `$` reaches this module.
+// The readout drawn in the band above the prompt: the main row first, the limits and the session's
+// totals under it, then one row per subagent shown, the status, the model, the effort and each
+// limit in colors of their own. Pure: the element table comes in from the hook, so no `$` reaches this module.
 import type { ElementTable, RenderNode } from 'claude-code'
 import { type Family, SLOT } from './agent-status.ts'
-import type { Readout, Row, Span } from './readout.ts'
+import type { Level, Readout, Row, Span } from './readout.ts'
 
 // Theme keys, so every color follows the person's light or dark theme.
 export const MODEL_COLOR = 'ide' // blue in every theme
@@ -28,6 +28,9 @@ export const STATUS_COLOR: Record<Family, string> = {
   stopped: 'inactive',
 }
 
+// How much of the context or of a rate-limit window is used: green, yellow, red.
+export const LEVEL_COLOR: Record<Level, string> = { low: 'success', mid: 'warning', high: 'error' }
+
 const COLOR = { model: MODEL_COLOR, effort: EFFORT_COLOR }
 
 type BoxAndText = Pick<ElementTable, 'Box' | 'Text'>
@@ -35,6 +38,7 @@ type BoxAndText = Pick<ElementTable, 'Box' | 'Text'>
 // A status is its word in its family's color, then plain spaces out to the slot's width.
 const spanNodes = (Text: BoxAndText['Text'], span: Span): RenderNode[] => {
   if (span.role === 'rest') return [span.text]
+  if (span.role === 'limit') return [<Text color={LEVEL_COLOR[span.level]}>{span.text}</Text>]
   if (span.role !== 'status') return [<Text color={COLOR[span.role]}>{span.text}</Text>]
   const pad = ' '.repeat(Math.max(0, SLOT - [...span.text].length))
   const word = (
@@ -50,14 +54,19 @@ const firstLead = (row: Row) => (row[0]?.role === 'status' ? '' : PREFIX)
 
 /**
  * One row per line, each cut at the band's edge rather than wrapped, so the band is always
- * 1 + N rows tall, 2 + N once the totals show. `below` is what the hooks under this one drew;
+ * 1 + N rows tall, one more with the limits and one more with the totals. `below` is what the hooks under this one drew;
  * it stays, after the rows.
  */
 export const bandTree = ({ Box, Text }: BoxAndText, r: Readout, below?: RenderNode) => {
   const agents = r.agents.map((row): [string, Row] => [AGENT_INDENT, row])
   // With no main row the first subagent row takes the prefix.
   const lines: [lead: string, row: Row][] = r.main
-    ? [[firstLead(r.main), r.main], ...(r.totals ? [[TOTAL_LEAD, r.totals] as [string, Row]] : []), ...agents]
+    ? [
+        [firstLead(r.main), r.main],
+        ...(r.limits ? [['', r.limits] as [string, Row]] : []),
+        ...(r.totals ? [[TOTAL_LEAD, r.totals] as [string, Row]] : []),
+        ...agents,
+      ]
     : agents.map(([lead, row], i) => [i === 0 ? firstLead(row) : lead, row])
   return (
     <Box flexDirection="column">

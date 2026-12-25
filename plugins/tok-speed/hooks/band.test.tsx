@@ -2,7 +2,7 @@ import type { ElementTable, On, RenderNode } from 'claude-code'
 import { type Engine, expect, test } from 'claude-code/testing'
 import { type Family, SLOT } from './agent-status.ts'
 import { AGENT_INDENT, bandTree, EFFORT_COLOR, MODEL_COLOR, PREFIX, REST_COLOR, STATUS_COLOR, TOTAL_LABEL } from './band.tsx'
-import { agentRow, mainRow, type Readout, statusRow, totalsRow } from './readout.ts'
+import { agentRow, limitsRow, mainRow, type Readout, statusRow, totalsRow } from './readout.ts'
 
 const props = {
   hasSurvey: false,
@@ -150,6 +150,28 @@ test('the totals stand under the main row, unindented, their label padded to the
   ])
   // The totals' fields start where main's do after its status.
   expect(texts[1]?.indexOf('in:')).toBe(texts[0]?.indexOf('tok/s'))
+})
+
+test('the limits stand between the main row and the totals, unindented, each part in the color of its level', async ($, on) => {
+  const limits = limitsRow(
+    {
+      context: { tokens: 125_300, window: 500_000, percent: 25 },
+      windows: [{ label: '5h', percent: 80, leftMs: 46 * 60_000 }, { label: 'wk', percent: 81, leftMs: 5 * 24 * 3600_000 }],
+    },
+    { model: 'opus-5.5', effort: 'high' },
+  )
+  const ui = await draw($, on, { main: withStatus('think', 'working'), limits, totals, agents: [scout] })
+
+  const rows = await rowsOf(ui)
+  expect(rows.length).toBe(4)
+  expect(rows[1]?.text).toBe('Opus 5.5(high) 125.3k/500k tokens (25%)  ⌛ 5h 80% (46m)  wk 81% (5d)')
+  expect(rows[2]?.text.startsWith(TOTAL_LABEL)).toBe(true)
+  const colorOf = async (text: RegExp) => (await ui.find({ type: 'Text', text }))?.props.color
+  expect(await colorOf(/^Opus 5\.5$/)).toBe(MODEL_COLOR)
+  expect(await colorOf(/^\(high\)$/)).toBe(EFFORT_COLOR)
+  expect(await colorOf(/^125\.3k\/500k tokens \(25%\)$/)).toBe('success')
+  expect(await colorOf(/^5h 80% \(46m\)$/)).toBe('warning')
+  expect(await colorOf(/^wk 81% \(5d\)$/)).toBe('error')
 })
 
 test('the totals\' model names have the model color, the cost the rest\'s', async ($, on) => {
