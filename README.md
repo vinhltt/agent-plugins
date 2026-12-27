@@ -3,7 +3,7 @@
 > A curated [Claude Code](https://docs.claude.com/en/docs/claude-code) plugin marketplace — first-party plugins built in-house plus carefully selected community plugins, all from a single source.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](./LICENSE)
-[![Marketplace](https://img.shields.io/badge/marketplace-v1.5.0-blue.svg)](./.claude-plugin/marketplace.json)
+[![Marketplace](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fvinhltt%2Fagent-plugins%2Fmain%2F.claude-plugin%2Fmarketplace.json&query=%24.metadata.version&prefix=v&label=marketplace&color=blue)](./.claude-plugin/marketplace.json)
 
 ---
 
@@ -43,7 +43,7 @@ Example:
 
 ## Available Plugins
 
-_Last synced: 2026-10-18 — source of truth: [`./.claude-plugin/marketplace.json`](./.claude-plugin/marketplace.json)_
+_Last synced: 2026-12-27 — source of truth: [`./.claude-plugin/marketplace.json`](./.claude-plugin/marketplace.json)_
 
 ### First-Party (built & maintained here)
 
@@ -53,7 +53,11 @@ _Last synced: 2026-10-18 — source of truth: [`./.claude-plugin/marketplace.jso
 | `cc-toolkit` | productivity | Claude Code utility toolkit. Bundles `cc-ask` to route Claude Code / Agent SDK / Anthropic API questions to the built-in `claude-code-guide` agent. |
 | `context7-cli` | development | Context7 CLI tooling — bundles `ctx7` CLI skill and `find-docs` skill for library documentation lookup without the MCP server. |
 | `diagram-toolkit` | development | Diagram creation toolkit. Ships Excalidraw workflow guidance, editable diagram JSON patterns, and a file-based PNG render helper. |
+| `document-converter` | productivity | Document format conversion skills: XLSX to CSV, and more. |
+| `efcore` | development | Entity Framework Core LINQ query best practices with lambda expressions. Covers query patterns, performance, anti-patterns, change tracking, bulk operations for EF Core 8/9/10. |
 | `gh-community` | development | Topic-organized refactor of `gh-cli` skill. Slim entry point + `references/` split by GitHub feature area (repos, PRs, issues, releases, Actions, secrets, gists). |
+| `plugins-toolkit` | development | Tooling for Claude Code plugin authors. Currently ships plugin-bump (per-plugin version + changelog + manifest). |
+| `research-toolkit` | research | Deep research toolkit. Bundles docs-seeker + research skills and researcher agent for systematic technical investigation across context7, GitHub MCP, WebFetch, WebSearch (optional Gemini CLI). |
 | `tok-speed` | productivity | Live model output speed for Claude Code. Logs one line per main-loop model request (time, delta, input/output tokens, duration, TTFT, tok/s) to the transcript, and draws above the prompt what the main agent is doing (thinking, the tool it runs, subagents, background shells, done or stopped) with the latest tok/s and how long agents have run this session, tagged with the model (blue) and effort (gray) of the request that produced it, a row with how full the context is and how much of the 5-hour and weekly limits is used (green, yellow or red) and when they reset, a row of session totals (uncached input, cache read, cache write and output tokens, and the cost /cost estimates, in total and per model), one row per running subagent showing its speed and run time, and one summary line per subagent run. Run time, token totals and cost carry across resume. Hosts without the band get the same readout as a plain status line. |
 
 ### Curated — Anthropic official (`anthropics/claude-plugins-official`)
@@ -155,14 +159,15 @@ Remove the marketplace entirely:
 
 ## Categories at a Glance
 
-- **productivity** — `backlog-tools`, `cc-toolkit`, `code-simplifier`, `claude-code-setup`, `hookify`, `pr-review-toolkit`, `claude-md-management`, `code-review`, `commit-commands`, `session-report`, `document-skills`, `tok-speed`, `vercel-labs`
-- **development** — `context7-cli`, `diagram-toolkit`, `gh-community`, `skill-creator`, `plugin-dev`, `pyright-lsp`, `typescript-lsp`, `csharp-lsp`, `context7-plugin`, `chrome-devtools-mcp`, `langfuse`
+- **productivity** — `backlog-tools`, `cc-toolkit`, `code-simplifier`, `claude-code-setup`, `hookify`, `pr-review-toolkit`, `claude-md-management`, `code-review`, `commit-commands`, `session-report`, `document-skills`, `document-converter`, `tok-speed`, `vercel-labs`
+- **development** — `context7-cli`, `diagram-toolkit`, `efcore`, `gh-community`, `plugins-toolkit`, `skill-creator`, `plugin-dev`, `pyright-lsp`, `typescript-lsp`, `csharp-lsp`, `context7-plugin`, `chrome-devtools-mcp`, `langfuse`
+- **research** — `research-toolkit`
 - **security** — `security-guidance`
 
 ## Versioning & Updates
 
 - Each plugin follows **Semantic Versioning** independently. Versions and integrity checksums are tracked in [`manifest.json`](./manifest.json).
-- The marketplace itself has its own version (currently `1.5.0`) bumped whenever entries are added, removed, or upgraded.
+- The marketplace itself has its own version (`metadata.version` in [`marketplace.json`](./.claude-plugin/marketplace.json)) bumped whenever entries are added, removed, or upgraded.
 - See [`CHANGELOG.md`](./CHANGELOG.md) for the full release history.
 - Run `/plugin marketplace update agent-plugins-marketplace` periodically to receive new plugins and upstream upgrades.
 

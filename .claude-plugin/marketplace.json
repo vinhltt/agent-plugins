@@ -7,7 +7,7 @@
     "email": "vinhltt.dev@gmail.com"
   },
   "metadata": {
-    "version": "1.14.0"
+    "version": "1.14.1"
   },
   "plugins": [
     {
@@ -267,7 +267,7 @@
       },
       "category": "development",
       "source": "./plugins/gh-community",
-      "homepage": "https://github.com/vinhltt/agent-plugins/tree/master/plugins/gh-community"
+      "homepage": "https://github.com/vinhltt/agent-plugins/tree/main/plugins/gh-community"
     },
     {
       "name": "cc-toolkit",
@@ -278,7 +278,7 @@
       },
       "category": "productivity",
       "source": "./plugins/cc-toolkit",
-      "homepage": "https://github.com/vinhltt/agent-plugins/tree/master/plugins/cc-toolkit"
+      "homepage": "https://github.com/vinhltt/agent-plugins/tree/main/plugins/cc-toolkit"
     },
     {
       "name": "chrome-devtools-mcp",
@@ -355,7 +355,7 @@
       },
       "category": "research",
       "source": "./plugins/research-toolkit",
-      "homepage": "https://github.com/vinhltt/agent-plugins/tree/master/plugins/research-toolkit"
+      "homepage": "https://github.com/vinhltt/agent-plugins/tree/main/plugins/research-toolkit"
     },
     {
       "name": "document-converter",
@@ -379,7 +379,7 @@
       },
       "category": "productivity",
       "source": "./plugins/backlog-tools",
-      "homepage": "https://github.com/vinhltt/agent-plugins/tree/master/plugins/backlog-tools"
+      "homepage": "https://github.com/vinhltt/agent-plugins/tree/main/plugins/backlog-tools"
     },
     {
       "name": "plugins-toolkit",
@@ -390,7 +390,7 @@
       },
       "category": "development",
       "source": "./plugins/plugins-toolkit",
-      "homepage": "https://github.com/vinhltt/agent-plugins/tree/master/plugins/plugins-toolkit"
+      "homepage": "https://github.com/vinhltt/agent-plugins/tree/main/plugins/plugins-toolkit"
     },
     {
       "name": "efcore",
@@ -401,7 +401,7 @@
       },
       "category": "development",
       "source": "./plugins/efcore",
-      "homepage": "https://github.com/vinhltt/agent-plugins/tree/master/plugins/efcore"
+      "homepage": "https://github.com/vinhltt/agent-plugins/tree/main/plugins/efcore"
     },
     {
       "name": "diagram-toolkit",
@@ -412,7 +412,7 @@
       },
       "category": "development",
       "source": "./plugins/diagram-toolkit",
-      "homepage": "https://github.com/vinhltt/agent-plugins/tree/master/plugins/diagram-toolkit"
+      "homepage": "https://github.com/vinhltt/agent-plugins/tree/main/plugins/diagram-toolkit"
     },
     {
       "name": "tok-speed",
@@ -423,7 +423,7 @@
       },
       "category": "productivity",
       "source": "./plugins/tok-speed",
-      "homepage": "https://github.com/vinhltt/agent-plugins/tree/master/plugins/tok-speed"
+      "homepage": "https://github.com/vinhltt/agent-plugins/tree/main/plugins/tok-speed"
     }
   ]
 }

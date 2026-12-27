@@ -1,9 +1,9 @@
 {
   "algorithm": "sha256",
-  "generated_at": "2026-12-25T05:17:56.136Z",
+  "generated_at": "2026-12-27T04:35:46.151Z",
   "marketplace": {
-    "version": "1.14.0",
-    "checksum": "7c53cf5b83354d4751abb361e38e03ce8c0fedc5d540bca113e7e4b93a113ac3"
+    "version": "1.14.1",
+    "checksum": "c7600860e88d27abb0a7f0e7fe4ce1b3f506fa087472c6f4bc3602c2cb2bd9f0"
   },
   "plugins": {
     "backlog-tools": {
@@ -164,7 +164,7 @@
   "components": {},
   "files": {
     ".agent-plugins.json": "4c1fefed64238aa27511d4f51a0a7efccbfa701e24ad87b7a3f153403f1a16da",
-    ".claude-plugin/marketplace.json": "7c53cf5b83354d4751abb361e38e03ce8c0fedc5d540bca113e7e4b93a113ac3",
+    ".claude-plugin/marketplace.json": "c7600860e88d27abb0a7f0e7fe4ce1b3f506fa087472c6f4bc3602c2cb2bd9f0",
     ".claude/settings.json": "821a3cd5712932c1d917b9f42317be03286f24b68643a0dcd4506e20d3e593b4",
     ".claude/skills/agent-plugins-changelog/CHANGELOG.md": "5251fd296a4b48bdfa287ca45a8abe6468070cb84b73ff16aecb4571ac6bf3fc",
     ".claude/skills/agent-plugins-changelog/SKILL.md": "59e23da97a0cffa39789734e271599671b4e72dfbf122516f3006fff325b016c",
@@ -202,9 +202,9 @@
     ".claude/skills/skill-bump/tests/integration.test.ts": "1818a9685d057837264af672863a0631791e693fc6359922aadb35bc85b549ce",
     ".claude/skills/skill-bump/tests/verify.test.ts": "626ad0d79a628e9f6b2b992db83f185cc420228c417f3223449421ac83c5f59d",
     ".gitignore": "77e4fd8624b2efa68610b374c5fcf5475bf854b0d2ba049f1646ad9108f32e8a",
-    "CHANGELOG.md": "5baf59f4572c09b4b227ee11e1e43eef20e1b193a6cb2a11a94503b4d9fc00bc",
+    "CHANGELOG.md": "8e5f64fceba5b2ff4f4196dd374d26b7dcd9f752b7e3366dba8292adef8575f4",
     "LICENSE": "05c3275b3133245fb474c341f5e7c89b25df27124b41d2639773ec0de03c3430",
-    "README.md": "c7099a5d0a5a857d08aabd04c3d75f919d6a88e9701b2e45f4392c6ef79c4a37",
+    "README.md": "f9ab166b4190ebb1083afcff5c2d227df20f1e4eb658e44dcb67a08437bcb5f9",
     "plugins/backlog-tools/.claude-plugin/plugin.json": "da4535ee29244d0d5bbaef595d976365b75504cf1d59db0cf3e573a3bb2f9b5f",
     "plugins/backlog-tools/CHANGELOG.md": "72bbee79dd21f64128b268012016da5c6637fe0b9bf465c2e5d4802a43b90bd5",
     "plugins/backlog-tools/skills/md-to-backlog/SKILL.md": "0be60b34b5fe64bfc7ac8058f93b0ad09e4797222c2db8f636c30b9e98c8b098",

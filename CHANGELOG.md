@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.14.1] - 2026-12-27
+
+### Changed
+
+- README: the marketplace version badge reads `metadata.version` from `marketplace.json` on `main`, so it no longer goes stale between releases.
+- Marketplace: `homepage` links of the first-party plugins point to the `main` branch.
+
+### Fixed
+
+- README: the plugin tables and the category list name every plugin in the marketplace; `document-converter`, `efcore`, `plugins-toolkit` and `research-toolkit` were missing.
+
 ## [1.14.0] - 2026-12-25
 
 ### Added
